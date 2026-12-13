@@ -2,9 +2,9 @@ from dataclasses import replace
 
 from maya import cmds
 
+from src.lib import naming
 from src.lib import tags
 from src.lib.nodes import Node
-from src.lib import naming
 
 SKIN_TAG = "skin"
 SKIN_SUFFIX = "skn"

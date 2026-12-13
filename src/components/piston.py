@@ -2,10 +2,7 @@ from maya.api import OpenMaya
 
 from src.components._comp_base import Component
 from src.lib import naming
-from src.lib.math import matrix
 from src.lib.nodes import Node, Plug
-
-from maya import cmds
 
 TWIST_ROTATION_ORDER_MAPPING = {
     "x": 1,

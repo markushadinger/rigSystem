@@ -1,10 +1,9 @@
-from src.lib.nodes import Node
-from src.lib import tree
-from src.lib import transform
-from src.lib.naming import Name
-from src.lib.math import matrix
-
 from maya.api import OpenMaya
+
+from src.lib import transform
+from src.lib import tree
+from src.lib.math import matrix
+from src.lib.nodes import Node
 
 
 def split_into_segments(start: Node, end: Node, names: list[str]) -> list[Node]:
@@ -20,11 +19,15 @@ def split_into_segments(start: Node, end: Node, names: list[str]) -> list[Node]:
     parent = start
     chain = list()
     for i, name in enumerate(names):
-        joint = Node(name).create("joint")
+        joint = Node(name)
+
+        if not joint.exists():
+            joint.create("joint")
+
         transform.set_matrix(joint, start_mtx)
         transform.set_position(joint, start_point + segment_vector * i)
         # transform.set_rotation(joint, start_rotation)
-        transform.freeze(joint, apply=True)
+        #transform.freeze(joint, apply=True)
 
         tree.parent(joint, parent)
         parent = joint
@@ -51,4 +54,4 @@ def orient(segment: list[Node], world_up: OpenMaya.MVector, aim_axis: str, up_ax
 
     for n, mtx in zip(segment, seg_matrices):
         transform.set_matrix(n, mtx)
-        transform.freeze(n, apply=True)
+        #transform.freeze(n, apply=True)

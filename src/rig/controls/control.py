@@ -1,8 +1,7 @@
-from maya import cmds
 from maya.api import OpenMaya
 
-from src.lib import tags
 from src.lib import naming
+from src.lib import tags
 from src.lib.nodes import Node, Plug
 from src.rig.controls import shape
 

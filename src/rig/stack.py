@@ -1,7 +1,7 @@
 from maya import cmds
 
-from src.lib.nodes import Node, Plug
 from src.lib import naming
+from src.lib.nodes import Node, Plug
 
 ZERO = "zero"
 AUTOMATION = "auto"

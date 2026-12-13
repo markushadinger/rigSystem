@@ -2,6 +2,7 @@ from enum import Enum
 
 from maya import cmds
 
+from src.lib.naming import Name
 from src.lib.nodes import Node, Plug
 
 
@@ -26,10 +27,15 @@ class UvPinBuilder:
     Build a uv pin node and connect it to a surface.
     """
 
-    def __init__(self):
-        self.name: str = "uv_pin"
+    def __init__(self, name: Name):
+        self.name: Name = name
         self.surface_shape: Node | None = None
-        self.out_pin: Node | None = None
+
+        self._out_pin: Node = Node(self.name.replace(suffix="pin"))
+
+    @property
+    def out_pin(self) -> Node:
+        return self._out_pin
 
     def build(self):
         if not self.surface_shape:
@@ -37,9 +43,10 @@ class UvPinBuilder:
 
         orig_plug = get_orig_shape_plug(self.surface_shape)
 
-        self.out_pin = Node(f"{self.name}_uvPin").create("uvPin")
-        self.out_pin.deformedGeometry.connect(self.surface_shape.worldSpace[0])
-        self.out_pin.originalGeometry.connect(orig_plug)
+        self._out_pin.create("uvPin")
+        self._out_pin.deformedGeometry.connect(self.surface_shape.worldSpace[0])
+        self._out_pin.originalGeometry.connect(orig_plug)
+        self._out_pin.normalizedIsoParms.value = False
 
 
 class UvPinTransformDriver:

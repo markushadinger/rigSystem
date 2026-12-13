@@ -1,7 +1,6 @@
+from src.lib import constants
 from src.lib import naming
 from src.lib.nodes import Node
-
-from src.lib import constants
 
 
 class ModuleStructure:

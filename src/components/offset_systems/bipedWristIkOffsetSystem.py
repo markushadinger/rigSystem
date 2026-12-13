@@ -1,10 +1,9 @@
 from maya import cmds
 from maya.api import OpenMaya
 
-from src.lib.math import matrix
-from src.lib.nodes import Node
 from src.lib import guide
 from src.lib.naming import Name
+from src.lib.nodes import Node
 from src.rig.stack import Stack, ZERO
 
 

@@ -3,30 +3,30 @@ from pathlib import Path
 from maya import cmds
 
 from src.components._comp_base import Component
-from src.lib.nodes import Node
-from src.lib.naming import Name
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX
 from src.lib import version
-
-from src.lib.deformer.skinCluster.io import numpy_io
 from src.lib.deformer.skinCluster.io import maya_io
+from src.lib.deformer.skinCluster.io import numpy_io
+from src.lib.naming import Name
+from src.lib.nodes import Node
+from src.rig.context import Context
 
 
 class SkinClusterImport(Component):
-    in_parent_mtx = DeferredPlug("parent_mtx", "input", MATRIX)
 
     def __init__(self, name: Name):
         super().__init__(name)
         self.version: int = -1
         self.path: Path = Path()
         self.meshes = []
+        self.deformer = "skinCluster"
 
     def import_deformer(self):
 
         for mesh in self.meshes:
-            mesh_path = self.path / mesh / "skinCluster" / f"{mesh}.npz"
-
+            mesh_path = self.context.get_mesh_deformer_path(mesh, self.deformer) / f"{mesh}.npz"
+            print(mesh_path)
             if not mesh_path.parent.exists():
+                print(f"skipped {mesh_path}")
                 continue
 
             version_path = version.get_version_path(mesh_path, self.version)

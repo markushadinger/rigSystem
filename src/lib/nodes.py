@@ -1,4 +1,4 @@
-from typing import Iterable, Callable
+from typing import Iterable, Callable, Any
 
 from maya import cmds
 from maya.api import OpenMaya
@@ -7,11 +7,11 @@ from src.lib.naming import Name
 
 
 class Plug(str):
+
     def __new__(cls, node: "Node", name: str) -> "Plug":
         obj = super().__new__(cls, f"{node}.{name}")
         obj._node = node
         obj._name = name
-        obj._deferred = []
         return obj
 
     @classmethod
@@ -32,7 +32,7 @@ class Plug(str):
         return cmds.getAttr(str(self))
 
     @value.setter
-    def value(self, v: any) -> None:
+    def value(self, v: Any) -> None:
         if isinstance(v, str):
             cmds.setAttr(self, v, type="string")
             return
@@ -88,15 +88,17 @@ class Plug(str):
             raise TypeError(f"Can only connect Plug to Plug. {other} -> {self}")
         cmds.connectAttr(other, self, force=True)
 
-    def connect_deferred(self, plug):
-        self._deferred.append(plug)
+    def connect_deferred(self, *plug: "Plug"):
+        if len(plug) == 1:
+            self.node._deferred_connect[str(self)] = str(plug[0])
+            return
 
-    def resolve_deferred(self):
-        for plug in self._deferred:
-            if not isinstance(plug, Plug):
-                continue
-            self.connect(plug)
-        self._deferred.clear()
+        for i, p in enumerate(plug):
+            print(self[i])
+            self.node._deferred_connect[str(self[i])] = str(p)
+
+    def set_deferred(self, value):
+        self.node._deferred_value[str(self)] = value
 
     def exists(self) -> bool:
         return cmds.objExists(self)
@@ -112,8 +114,20 @@ class Plug(str):
         for plug in self.get_out_connections():
             cmds.disconnectAttr(self, plug)
 
+    def is_element(self) -> bool:
+        return self.endswith("]")
+
     def is_multi(self) -> bool:
+        if self.is_element():
+            return False
+
         return cmds.attributeQuery(self.name, node=self.node, multi=True)
+
+    def get_index(self) -> int | None:
+        if not self.is_element():
+            return None
+
+        return int(self.name.split("[")[-1][:-1])
 
     def __setattr__(self, key, value):
         if key.startswith("_"):
@@ -126,14 +140,35 @@ class Plug(str):
 
         cmds.setAttr(self, **{key: value})
 
-    def __getitem__(self, key: int) -> "Plug":
-        return Plug(self.node, f"{self.name}[{key}]")
+    def __getitem__(self, index: int) -> "Plug":
+        return Plug(self.node, f"{self.name}[{index}]")
 
     def __getattr__(self, item: str) -> "Plug":
         return Plug(self.node, f"{self.name}.{item}")
 
+    def __hash__(self) -> int:
+        return hash(str(self))
+
 
 class Node(str):
+
+    def __init__(self, node: str | Name):
+        self._deferred_connect: dict[str, str] = {}
+        self._deferred_value: dict = {}
+        self._deferred_attributes: list[dict] = []
+
+    def __new__(cls, node: str | Name):
+        obj = super().__new__(cls, str(node))
+        return obj
+
+    def __hash__(self) -> int:
+        return hash(str(self))
+
+    def __eq__(self, other):
+        return str(self) == str(other)
+
+    def __getattr__(self, item: str) -> Plug:
+        return Plug(self, item)
 
     def create(self, node_type: str, **kwargs) -> "Node":
         """
@@ -143,6 +178,12 @@ class Node(str):
         :return: The created node as a Node instance
         """
         return Node(cmds.createNode(node_type, name=str(self), **kwargs))
+
+    def create_if_unique(self, node_type: str, **kwargs) -> "Node":
+        if not self.exists():
+            return self.create(node_type, **kwargs)
+
+        return self
 
     @classmethod
     def generate(cls, generator: Callable, name: str | Name, **kwargs) -> "Node":
@@ -157,14 +198,6 @@ class Node(str):
         kwargs["name"] = str(name)
         return cls(generator(**kwargs))
 
-    def __new__(cls, node: str | Name):
-        obj = super().__new__(cls, str(node))
-        obj._node = node
-        return obj
-
-    def __getattr__(self, item: str) -> Plug:
-        return Plug(self, item)
-
     def add_attribute(self, name: str, **kwargs) -> Plug:
         plug = Plug(self, name)
 
@@ -173,20 +206,35 @@ class Node(str):
 
         return plug
 
+    def add_attribute_deferred(self, name: str, **kwargs) -> Plug:
+        self._deferred_attributes.append({"name": name, **kwargs})
+        return Plug(self, name)
+
     def exists(self) -> bool:
         return cmds.objExists(self)
 
-    def __eq__(self, other):
-        return str(self) == str(other)
-
     @property
     def type(self) -> str:
-        return cmds.nodeType(str(self))
+        return str(cmds.nodeType(str(self)))
+
+    def is_a_type(self, t: str) -> bool:
+        return bool(cmds.objectType(self, isAType=t))
+
+    def resolve_deferred(self):
+        for src, value in self._deferred_value.items():
+            Plug.from_string(src).value = value
+
+        for src, plug in self._deferred_connect.items():
+            Plug.from_string(src).connect(Plug.from_string(plug))
 
 
 class DeferredNode:
     def __init__(self):
-        self.node: Node | None = None
+        self._node: Node | None = None
+
+    @property
+    def node(self) -> Node | None:
+        return self._node
 
 
 def is_matrix_value(value: any) -> bool:

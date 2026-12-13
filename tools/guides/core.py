@@ -1,10 +1,14 @@
+from maya import cmds
+from maya.api.OpenMaya import MMatrix, MPoint
+
+from src.architecture.builder import Builder
+from src.lib import guide
+from src.lib import transform
+from src.lib import tree
+from src.lib.naming import Name
+from src.lib.nodes import Node
 from src.rig.context import Context
 from src.rig.data_manager import JsonDataManager
-from src.lib import guide
-from src.architecture.builder import Builder
-
-from maya.api.OpenMaya import MVector, MMatrix, MPoint
-from maya import cmds
 
 
 def export_guides_for_component(component_name: str, context: Context):
@@ -50,3 +54,61 @@ def make_chain_planar(joints: list[str]):
 
         cmds.xform(jnt, worldSpace=True, matrix=jnt_mtx)
         cmds.xform(jnt, worldSpace=True, scale=(1, 1, 1))
+
+
+def assign_guide_to_skeleton(skeleton_nodes: list[Node]):
+    node_to_guide = {}
+
+    matrices = {n: transform.get_matrix(n) for n in skeleton_nodes}
+    # create nodes
+    for node in skeleton_nodes:
+
+        if in_plug := node.offsetParentMatrix.get_in_connection():
+            if "guide" not in in_plug:
+                continue
+
+        split = node.split("_")
+        guide_node = Node(Name(*split[:-1], suffix="guideShape"))
+
+        if not guide_node.exists():
+            guide_node.create("locator")
+
+        if guide_node.type != "transform":
+            guide_node = tree.get_parent(guide_node)
+
+        message_guide_plug = guide_node.add_attribute("guide", at="message")
+        message_node_plug = node.add_attribute("guide", at="message")
+        message_node_plug.connect(message_guide_plug)
+
+        transform.set_matrix(guide_node, matrices[node])
+        node_to_guide[node] = guide_node
+
+
+    # constrain nodes
+    for node, guide_node in node_to_guide.items():
+        parent = tree.get_parent(node)
+
+        if not parent:
+            continue
+
+        if parent not in skeleton_nodes:
+            continue
+
+        parent_guide = node_to_guide[parent]
+
+        local_matrix = Node(Name(guide_node, suffix="mmlt")).create("multMatrix")
+        local_matrix.matrixIn[0].connect(guide_node.worldMatrix[0])
+        local_matrix.matrixIn[1].connect(parent_guide.worldInverseMatrix[0])
+
+        tree.parent(guide_node, node_to_guide[parent])
+        node.offsetParentMatrix.connect(local_matrix.matrixSum)
+
+        output_plugs = [p for p in node.worldMatrix[0].get_out_connections() if p.node.type == "skinCluster"]
+        for plug in output_plugs:
+            pre_bind_plug = plug.node.bindPreMatrix[plug.get_index()]
+            pre_bind_plug.connect(guide_node.worldInverseMatrix[0])
+
+
+def remove_guides(guide_nodes: list[Node]):
+    for node in guide_nodes:
+        pass

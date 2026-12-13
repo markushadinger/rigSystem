@@ -1,10 +1,10 @@
 from maya import cmds
 
 from src.components._comp_base import MacroComponent
+from src.lib import guide
+from src.lib import joint
 from src.lib import naming
 from src.rig.module.deferred_plug import MATRIX, DeferredPlug
-from src.lib import joint
-from src.lib import guide
 
 
 class JointRenderer(MacroComponent):

@@ -5,14 +5,14 @@ from maya import cmds
 from maya.api import OpenMaya
 
 from src.components._comp_base import MacroComponent
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX, FLOAT
 from src.lib import guide
-from src.rig.controls import control
-from src.lib.naming import Name
 from src.lib import joint
-from src.lib.nodes import Node
-from src.rig.snippets import ik
 from src.lib.math import matrix
+from src.lib.naming import Name
+from src.lib.nodes import Node
+from src.rig.controls import control
+from src.rig.module.deferred_plug import DeferredPlug, MATRIX, FLOAT
+from src.rig.snippets import ik
 
 
 class IK(MacroComponent):
@@ -113,7 +113,7 @@ class Stretch(MacroComponent):
 
     def build(self):
         guide_matrices = [OpenMaya.MMatrix(guide.get_world_matrix(self.name.replace(index=i))) for i in self.indices]
-        points = [matrix.get_point_from_matrix(m) for m in guide_matrices]
+        points = [matrix.get_point(m) for m in guide_matrices]
         distances = [p1.distanceTo(p2) for p1, p2 in zip(points, points[1:])]
 
         chain_length = Node(self.name.replace(suffix="sum")).create("sum")

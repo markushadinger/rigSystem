@@ -1,19 +1,15 @@
 from src.architecture import builder
-
-from src.components.jointRenderer import JointRenderer
-from src.components._comp_base import Component
-from src.components.matricesMult import MatricesMult
-from src.components.piston import Piston
-from src.components.spaceSwitch import SpaceSwitch
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX
-from src.components.ribbon import RibbonSkin
-
-from src.components.matrixBlend import MatrixLocalBlend
-
 from src.components import control
-
+from src.components._comp_base import Component
+from src.components.jointRenderer import JointRenderer
+from src.components.matricesMult import MatricesMult
+from src.components.matrixBlend import MatrixLocalBlend
+from src.components.piston import Piston
+from src.components.ribbon import RibbonSkin
+from src.components.spaceSwitch import SpaceSwitch
 from src.lib.naming import Name
 from src.rig.controls import shape
+from src.rig.module.deferred_plug import DeferredPlug, MATRIX
 
 
 class BipedNeck(builder.Builder):
@@ -36,7 +32,7 @@ class BipedNeck(builder.Builder):
         self.neck_spsw.rotation = True
         self.add_module(self.neck_spsw)
 
-        self.neck_ctrl = control.ControlGenerator(self.name.replace(extra=self.INDICES[0]))
+        self.neck_ctrl = control.Control(self.name.replace(extra=self.INDICES[0]))
         self.neck_ctrl.index = self.INDICES[0]
         self.neck_ctrl.in_parent_mtx.connect(self.neck_spsw.out_mtx)
         self.neck_ctrl.external_structure = self.structure.structure
@@ -57,7 +53,7 @@ class BipedNeck(builder.Builder):
         self.head_spsw.rotation = True
         self.add_module(self.head_spsw)
 
-        self.head_ctrl = control.ControlGenerator(self.name.replace(extra=self.INDICES[-1]))
+        self.head_ctrl = control.Control(self.name.replace(extra=self.INDICES[-1]))
         self.head_ctrl.index = self.INDICES[-1]
         self.head_ctrl.in_parent_mtx.connect(self.head_spsw.out_mtx)
         self.head_ctrl.external_structure = self.structure.structure

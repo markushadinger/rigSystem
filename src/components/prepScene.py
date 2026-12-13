@@ -1,6 +1,5 @@
 from maya import cmds
 
-from src.lib.nodes import Node
 from src.components._comp_base import Component
 
 

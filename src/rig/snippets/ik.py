@@ -2,9 +2,9 @@ from maya import cmds
 from maya.api.OpenMaya import MMatrix
 
 from src.lib import naming
+from src.lib.math import matrix
 from src.lib.nodes import Node
 from src.lib.nodes import Plug
-from src.lib.math import matrix
 
 
 def get_pole_vector_matrix(am: MMatrix, bm: MMatrix, cm: MMatrix, distance: float) -> MMatrix:
@@ -16,9 +16,9 @@ def get_pole_vector_matrix(am: MMatrix, bm: MMatrix, cm: MMatrix, distance: floa
     :param distance:
     :return:
     """
-    a = matrix.get_point_from_matrix(am)
-    b = matrix.get_point_from_matrix(bm)
-    c = matrix.get_point_from_matrix(cm)
+    a = matrix.get_point(am)
+    b = matrix.get_point(bm)
+    c = matrix.get_point(cm)
 
     aim = (c - a).normalize()
     aim_center = a + ((b - a) * aim) * aim

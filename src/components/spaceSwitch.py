@@ -1,8 +1,8 @@
 from src.components._comp_base import MacroComponent
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX, INT8
 from src.lib import guide
 from src.lib import naming
 from src.lib.nodes import Node
+from src.rig.module.deferred_plug import DeferredPlug, MATRIX, INT8
 
 
 class SpaceSwitch(MacroComponent):

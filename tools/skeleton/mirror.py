@@ -1,9 +1,8 @@
-from src.lib.nodes import Node
-from src.lib import tree
-from src.lib import transform
-from src.lib.naming import Name
-
 from maya.api import OpenMaya
+
+from src.lib import transform
+from src.lib import tree
+from src.lib.nodes import Node
 
 MIRROR_MATRIX = OpenMaya.MMatrix([
     -1, 0, 0, 0,
@@ -29,4 +28,4 @@ def mirror(nodes: list[Node]):
     for n, mtx in zip(nodes, mirror_matrices):
         n.jointOrient.value = [0, 0, 0]
         transform.set_matrix(n, mtx)
-        transform.freeze(n, apply=True)
+        #transform.freeze(n, apply=True)

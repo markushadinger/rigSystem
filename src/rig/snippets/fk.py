@@ -1,9 +1,9 @@
 from maya import cmds
 
+from src.lib.naming import Name
+from src.lib.nodes import Plug, Node
 from src.rig.controls import control, shape
 from src.rig.stack import Stack
-from src.lib.nodes import Plug, Node
-from src.lib.naming import Name
 
 
 class Chain:

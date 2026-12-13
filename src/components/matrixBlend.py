@@ -2,27 +2,32 @@ from maya.api import OpenMaya
 
 from src.components._comp_base import MacroComponent
 from src.lib import guide
-from src.lib.nodes import Node
 from src.lib.naming import Name
-from src.rig.module.deferred_plug import MATRIX, DeferredPlug, FLOAT
+from src.lib.nodes import Node
 
 
 class MatrixBlend(MacroComponent):
-    in_mtx = DeferredPlug("in_base", "input", MATRIX)
-    in_blend = DeferredPlug("in_blend", "input", MATRIX)
-    in_blend_rotate = DeferredPlug("in_blend_rotate", "input", FLOAT)
-    in_blend_translate = DeferredPlug("in_blend_rotate", "input", FLOAT)
-    in_blend_scale = DeferredPlug("in_blend_rotate", "input", FLOAT)
-    out_mtx = DeferredPlug("out", "output", MATRIX)
+
+    def __init__(self, name: Name):
+        super().__init__(name)
+
+        self.in_a = self.register_input("in_a", dt="matrix")
+        self.in_b = self.register_input("in_b", dt="matrix")
+        self.in_blend = self.register_input("in_blend", at="float", dv=1)
+        self.in_blend_rotate = self.register_input("in_blend_rotate", at="float", dv=1)
+        self.in_blend_scale = self.register_input("in_blend_scale", at="float", dv=1)
+        self.in_blend_translate = self.register_input("in_blend_translate", at="float", dv=1)
+        self.out = self.register_output("out", dt="matrix")
 
     def build(self):
         blend_mtx = Node(self.name.replace(index="local", suffix="mblend")).create("blendMatrix")
-        blend_mtx.inputMatrix.connect(self.in_mtx.plug)
-        blend_mtx.target[0].targetMatrix.connect(self.in_blend.plug)
-        blend_mtx.target[0].rotateWeight.connect(self.in_blend_rotate.plug)
-        blend_mtx.target[0].translateWeight.connect(self.in_blend_translate.plug)
-        blend_mtx.target[0].scaleWeight.connect(self.in_blend_scale.plug)
-        self.out_mtx.plug.connect(blend_mtx.outputMatrix)
+        blend_mtx.inputMatrix.connect(self.in_a)
+        blend_mtx.target[0].targetMatrix.connect(self.in_b)
+        blend_mtx.target[0].weight.connect(self.in_blend)
+        blend_mtx.target[0].rotateWeight.connect(self.in_blend_rotate)
+        blend_mtx.target[0].translateWeight.connect(self.in_blend_translate)
+        blend_mtx.target[0].scaleWeight.connect(self.in_blend_scale)
+        self.out.connect(blend_mtx.outputMatrix)
 
 
 class MatrixLocalBlend(MatrixBlend):

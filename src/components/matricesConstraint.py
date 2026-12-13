@@ -13,5 +13,7 @@ class MatricesConstraint(Component):
 
     def build(self):
         super().build()
+
+        print(self.input.connected_indices())
         for i, node in enumerate(self.nodes):
             transform.matrix_constraint(node, self.input[i])

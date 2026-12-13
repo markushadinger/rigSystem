@@ -2,8 +2,8 @@ from maya import cmds
 
 from src.components._comp_base import MacroComponent
 from src.lib.naming import Name
-from src.rig.module.deferred_plug import MATRIX, DeferredPlug, BOOL
 from src.lib.nodes import Node
+from src.rig.module.deferred_plug import MATRIX, DeferredPlug, BOOL
 
 
 class Line(MacroComponent):

@@ -1,7 +1,7 @@
 import numpy
+from maya import cmds
 from maya.api import OpenMaya
 from maya.api.OpenMayaAnim import MFnSkinCluster
-from maya import cmds
 
 from src.lib.deformer.skinCluster.core import SkinData
 

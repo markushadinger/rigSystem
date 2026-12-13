@@ -1,6 +1,6 @@
-import numpy
-
 from dataclasses import dataclass
+
+import numpy
 
 WEIGHT_TYPE = numpy.float64
 POINT_TYPE = numpy.float64

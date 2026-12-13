@@ -2,12 +2,12 @@ from maya import cmds
 from maya.api import OpenMaya
 
 from src.components._comp_base import MacroComponent
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX, FLOAT
 from src.lib import guide
-from src.rig.controls import control
-from src.lib import naming
 from src.lib import joint
+from src.lib import naming
 from src.lib.nodes import Node
+from src.rig.controls import control
+from src.rig.module.deferred_plug import DeferredPlug, MATRIX, FLOAT
 
 
 class FootRoll(MacroComponent):

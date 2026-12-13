@@ -1,19 +1,39 @@
 from src.components._comp_base import MacroComponent
+from src.lib.naming import Name
 from src.lib.nodes import Node
-from src.rig.module.deferred_plug import MATRIX, DeferredPlug
+from src.rig.module.deferred_plug import MATRIX
 
 
 class MatricesMult(MacroComponent):
-    in_mtxs = DeferredPlug("in", "input", MATRIX, multi=True)
-    in_parent_mtx = DeferredPlug("in_parent", "input", MATRIX)
-    out_mtxs = DeferredPlug("out", "output", MATRIX, multi=True)
+
+    def __init__(self, name: Name, a_is_multi=True, b_is_multi=False):
+        super().__init__(name)
+
+        self.in_a_mtx = self.register_input("in_a", **MATRIX, multi=a_is_multi)
+        self.in_b_mtx = self.register_input("in_b", **MATRIX, multi=b_is_multi)
+        self.out_mtx = self.register_output("out", **MATRIX, multi=a_is_multi or b_is_multi)
+
+        self._multi = {self.in_a_mtx: a_is_multi, self.in_b_mtx: b_is_multi}
 
     def build(self):
+        super().build()
 
-        for index in self.in_mtxs.plug.connected_indices():
-            in_plug = self.in_mtxs.plug[index]
+        if not any(self._multi.values()):
+            self._mult(self.name.replace(suffix="mmlt"), self.in_a_mtx, self.in_b_mtx, self.out_mtx)
+            return
 
-            mmlt_node = Node(self.name.replace(suffix="mmlt", index=index)).create("multMatrix")
-            mmlt_node.matrixIn[0].connect(in_plug)
-            mmlt_node.matrixIn[1].connect(self.in_parent_mtx.plug)
-            self.out_mtxs.plug[index].connect(mmlt_node.matrixSum)
+        indices = set()
+        for plug, is_multi in self._multi.items():
+            if is_multi:
+                indices.update(plug.connected_indices())
+
+        for i in sorted(indices):
+            a, b = (plug[i] if is_multi else plug for plug, is_multi in self._multi.items())
+            self._mult(self.name.replace(suffix="mmlt", index=i), a, b, self.out_mtx[i])
+
+    @staticmethod
+    def _mult(name: Name, a, b, out):
+        mmlt = Node(name).create("multMatrix")
+        mmlt.matrixIn[0].connect(a)
+        mmlt.matrixIn[1].connect(b)
+        out.connect(mmlt.matrixSum)

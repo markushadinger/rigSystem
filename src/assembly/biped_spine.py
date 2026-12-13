@@ -1,97 +1,101 @@
+from collections.abc import Sequence
+
 from src.architecture import builder
-
+from src.components.control import FkControls
+from src.components.group import Group
 from src.components.jointRenderer import JointRenderer
-from src.assembly.basic.fk_chain import FkChain
-from src.components._comp_base import Component
 from src.components.matricesMult import MatricesMult
-from src.components.ribbon import Ribbon
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX
-
+from src.components.ribbon import Ribbon, TransformUvSampler
 from src.lib.naming import Name
+from src.lib.nodes import Node
+from src.lib.sampler import MatrixSampler
+from src.rig.context import Context
 from src.rig.controls import shape
 
 
 class BipedSpine(builder.Builder):
 
-    def __init__(self, name: Name):
-        super().__init__(name)
+    def __init__(
+            self,
+            name: Name,
+            context: Context,
+            spine_indices: Sequence[str],
+            hip_indices: Sequence[str],
+            spine_sampler: Sequence[MatrixSampler],
+            hip_sampler: Sequence[MatrixSampler],
+    ):
+        super().__init__(name, context)
 
+        self.group = Group(self.name)
+        self.control_node = self.group.add_sub_node("control")
+        self.logic_node = self.group.add_sub_node("logic")
+        self.add_module(self.group)
+
+        # ----- io
+        self.in_global = self.group.register_input("in_global", dt="matrix")
+        self.in_localize = self.group.register_input("in_localize", dt="matrix")
+        self.in_parent = self.group.register_input("in_parent", dt="matrix")
+
+        self.out_control_start_mtx = self.group.register_output("out_start", dt="matrix")
+        self.out_control_end_mtx = self.group.register_output("out_end", dt="matrix")
+        self.out_local_start_mtx = self.group.register_output("out_local_start", dt="matrix")
+        self.out_local_end_mtx = self.group.register_output("out_local_end", dt="matrix")
+        self.out_local_mtxs = self.group.register_output("out_local_mtxs", dt="matrix", multi=True)
+
+        # ----- settings
         self.color = shape.SIDE_COLOR[self.name.side]
         self.spine_shape = shape.ShapeData(points=shape.scale(shape.CIRCLE, 20), color=self.color, degree=1)
         self.hip_shape = shape.ShapeData(points=shape.scale(shape.CIRCLE, 20), color=shape.COLOR_GREEN, degree=1)
 
-        self.hip_indices = ["hip0", "hip1"]
-        self.spine_indices = [0, 1, 2, "end"]
-
         self.color = shape.SIDE_COLOR[self.name.side]
         self.ik_shape = shape.ShapeData(points=shape.scale(shape.CUBE, 5), color=self.color, degree=1)
 
-        self.structure = Component(self.name)
-        self.in_global = self.structure.add_deferred_plug(DeferredPlug("in_global", "input", MATRIX))
-        self.in_localize = self.structure.add_deferred_plug(DeferredPlug("in_localize", "input", MATRIX))
-        self.in_parent = self.structure.add_deferred_plug(DeferredPlug("in_parent", "input", MATRIX))
+        self.spine_fk = FkControls(self.name.replace(extra="spine"), spine_indices, spine_sampler)
+        self.spine_fk.parent_node = self.control_node
+        self.spine_fk.default_shape = self.spine_shape
+        self.spine_fk.tip_has_shape = False
+        self.spine_fk.in_parent_mtx.connect_deferred(self.in_parent)
+        self.add_module(self.spine_fk)
 
-        self.out_start = self.structure.add_deferred_plug(DeferredPlug("out_start", "input", MATRIX))
-        self.out_end = self.structure.add_deferred_plug(DeferredPlug("out_end", "input", MATRIX))
-        self.out_local_start = self.structure.add_deferred_plug(DeferredPlug("out_local_start", "input", MATRIX))
-        self.out_local_end = self.structure.add_deferred_plug(DeferredPlug("out_local_end", "input", MATRIX))
-        self.out_mtxs = self.structure.add_deferred_plug(DeferredPlug("out_mtxs", "input", MATRIX, multi=True))
-        self.add_module(self.structure)
-
-        self.fk = FkChain(self.name.replace(extra="fk"))
-        self.fk.default_shape = self.spine_shape
-        self.fk.in_mtx.connect(self.in_parent)
-        self.fk.indices = self.spine_indices
-        self.fk.indices_without_shape = self.spine_indices[-1:]
-        self.fk.structure.external_structure = self.structure.structure
-        self.fk.init_submodules()
-        self.add_module(self.fk)
-
-        self.hip_fk = FkChain(self.name.replace(extra="fk"))
-        self.hip_fk.in_mtx.connect(self.in_parent)
+        self.hip_fk = FkControls(self.name.replace(extra="hip"), hip_indices, hip_sampler)
+        self.hip_fk.parent_node = self.control_node
         self.hip_fk.default_shape = self.hip_shape
-        self.hip_fk.indices = self.hip_indices
-        self.hip_fk.indices_without_shape = self.hip_indices[-1:]
-        self.hip_fk.structure.external_structure = self.structure.structure
-        self.hip_fk.init_submodules()
+        self.hip_fk.tip_has_shape = False
+        self.hip_fk.in_parent_mtx.connect_deferred(self.in_parent)
         self.add_module(self.hip_fk)
 
-        self.localize_joints = MatricesMult(self.name.replace(extra="local"))
-        self.localize_joints.external_structure = self.structure.structure
-        for i, _ in enumerate(self.hip_indices):
-            self.localize_joints.in_mtxs.connect(self.hip_fk.out_mtx, src_index=i, dst_index=len(self.hip_indices) - i)
+        fk_plugs = []
+        for i in reversed(range(len(hip_indices))):
+            fk_plugs.append(self.hip_fk.out_world_mtx[i])
 
-        for i, _ in enumerate(self.spine_indices[1:], start=1):
-            self.localize_joints.in_mtxs.connect(self.fk.out_mtx, src_index=i, dst_index=len(self.hip_indices) + i)
-        self.localize_joints.in_parent_mtx.connect(self.in_localize)
+        for i, _ in enumerate(spine_indices[1:], start=1):
+            fk_plugs.append(self.spine_fk.out_world_mtx[i])
+
+        self.localize_joints = MatricesMult(self.name.replace(extra="local"), b_is_multi=False)
+        self.localize_joints.in_a_mtx.connect_deferred(*fk_plugs)
+        self.localize_joints.in_b_mtx.connect_deferred(self.in_localize)
         self.add_module(self.localize_joints)
 
-        self.localize_controls = MatricesMult(self.name.replace(extra="localCtrl"))
-        self.localize_controls.external_structure = self.structure.structure
-        self.localize_controls.in_mtxs.connect(self.hip_fk.fk_modules[-1].out_normalized_mtx, dst_index=0)
-        self.localize_controls.in_mtxs.connect(self.fk.fk_modules[-1].out_normalized_mtx, dst_index=1)
-        self.localize_controls.in_parent_mtx.connect(self.in_localize)
-        self.add_module(self.localize_controls)
-
-        self.ribbon = Ribbon(self.name.replace(extra="ribbon"))
-        # self.ribbon.in_mtx.connect(self.localize_joints.out_mtxs)
-        self.ribbon.external_structure = self.structure.structure
-        self.ribbon.flip_indices = list(range(len(self.hip_indices)))
-        self.ribbon.sample_points = 10
+        uv_sampler = [TransformUvSampler(s) for s in [*hip_sampler, *spine_sampler]]
+        self.ribbon = Ribbon(self.name.replace(extra="ribbon"), uv_sampler)
+        self.ribbon.in_mtxs.connect_deferred(self.localize_joints.out_mtx)
+        self.ribbon.flip_indices = list(range(len(hip_indices)))
         self.ribbon.degree = 2
+        self.ribbon.parent_node = self.logic_node
         self.add_module(self.ribbon)
 
-        self.output_joints = JointRenderer(self.name.replace(extra="skin"))
-        self.output_joints.indices = range(self.ribbon.sample_points)
-        self.output_joints.nice_name = self.name
-        self.output_joints.external_structure = self.structure.structure
-        # self.output_joints.in_mtxs.connect(self.ribbon.out_mtx)
-        self.output_joints.for_skinning = True
-        self.output_joints.from_guides = False
-        self.add_module(self.output_joints)
+        self.out_local_start_mtx.connect_deferred(self.ribbon.out_mtxs[0])
+        self.out_local_end_mtx.connect_deferred(self.ribbon.out_mtxs[len(uv_sampler) - 1])
+        self.out_control_start_mtx.connect_deferred(self.hip_fk.out_world_mtx[len(hip_indices) - 1])
+        self.out_control_end_mtx.connect_deferred(self.spine_fk.out_world_mtx[len(spine_indices) - 1])
 
-        self.out_start.connect(self.hip_fk.out_normalized_mtx, src_index=1)
-        self.out_end.connect(self.fk.out_normalized_mtx, src_index=len(self.spine_indices) - 1)
-        self.out_local_start.connect(self.localize_controls.out_mtxs, src_index=0)
-        self.out_local_end.connect(self.localize_controls.out_mtxs, src_index=1)
-        # self.out_mtxs.connect(self.ribbon.out_normalized_mtx)
+        for i in range(len(uv_sampler)):
+            self.out_local_mtxs[i].connect_deferred(self.ribbon.out_mtxs[i])
+
+    @property
+    def parent_node(self) -> Node | None:
+        return self.group.parent
+
+    @parent_node.setter
+    def parent_node(self, parent: Node):
+        self.group.parent = parent

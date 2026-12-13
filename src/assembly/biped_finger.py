@@ -1,31 +1,28 @@
 from src.architecture import builder
-
-from src.components.offset_systems.poleVectorOffsetSystem import PoleVectorOffsetSystem
-
-from src.components.matricesSwitch import MatricesSwitch
-from src.components.jointRenderer import JointRenderer
 from src.assembly.basic.fk_chain import FkChain
-from src.components._comp_base import Component
-from src.components.matrixBlend import MatrixNormalBlend
-from src.components.aim import Aim
-from src.components.matricesMult import MatricesMult
-from src.components.piston import Piston
-from src.components.mathFloat import OneMinus
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX,FLOAT
-
 from src.components import control, ik
+from src.components._comp_base import Component
+from src.components.aim import Aim
+from src.components.jointRenderer import JointRenderer
+from src.components.mathFloat import OneMinus
+from src.components.matricesMult import MatricesMult
+from src.components.matricesSwitch import MatricesSwitch
+from src.components.matrixBlend import MatrixNormalBlend
+from src.components.offset_systems.poleVectorOffsetSystem import PoleVectorOffsetSystem
+from src.components.piston import Piston
 from src.lib import constants
-
 from src.lib.naming import Name
+from src.rig.context import Context
 from src.rig.controls import shape
+from src.rig.module.deferred_plug import DeferredPlug, MATRIX, FLOAT
 
 
 class BipedFinger(builder.Builder):
     INDICES = [0, 1, 2, 3]
     METACARPAL_INDEX = "meta"
 
-    def __init__(self, name: Name, has_metacarpal: bool):
-        super().__init__(name)
+    def __init__(self, name: Name, context:Context, has_metacarpal: bool):
+        super().__init__(name, context)
 
         self.has_metacarpal: bool = has_metacarpal
 
@@ -65,7 +62,7 @@ class BipedFinger(builder.Builder):
         self.fk.init_submodules()
         self.add_module(self.fk)
 
-        self.ik_ctrl = control.ControlGenerator(self.name.replace(extra="ik", index=self.INDICES[-1]))
+        self.ik_ctrl = control.Control(self.name.replace(extra="ik", index=self.INDICES[-1]))
         self.ik_ctrl.in_visibility.connect(self.fk_ik_attr)
         self.ik_ctrl.in_parent_mtx.connect(self.in_parent)
         self.ik_ctrl.index = self.INDICES[-1]
@@ -85,7 +82,7 @@ class BipedFinger(builder.Builder):
         self.pole_offset.pole_index = self.INDICES[1]
         self.pole_offset.end_index = self.INDICES[2]
 
-        self.ik_pole = control.ControlGenerator(self.name.replace(extra="ik", index="pole"))
+        self.ik_pole = control.Control(self.name.replace(extra="ik", index="pole"))
         self.ik_pole.in_parent_mtx.connect(self.ik_ctrl.out_normalized_mtx)
         self.ik_pole.external_structure = self.structure.structure
         self.ik_pole.index = self.INDICES[1]
@@ -117,30 +114,30 @@ class BipedFinger(builder.Builder):
         tip_ik_mtx_blend = MatrixNormalBlend(self.name.replace(extra="ikTipBlend"))
         tip_ik_mtx_blend.external_structure = self.structure.structure
         tip_ik_mtx_blend.index = self.INDICES[-1]
-        tip_ik_mtx_blend.in_mtx.connect(self.ik_full.out_normalized_mtx, src_index=3)
-        tip_ik_mtx_blend.in_blend.connect(self.ik_ctrl.out_normalized_mtx)
-        tip_ik_mtx_blend.in_blend_rotate.connect(self.ik_tip_aut_follow)
+        # tip_ik_mtx_blend.in_mtx.connect(self.ik_full.out_normalized_mtx, src_index=3)
+        # tip_ik_mtx_blend.in_blend.connect(self.ik_ctrl.out_normalized_mtx)
+        # tip_ik_mtx_blend.in_blend_rotate.connect(self.ik_tip_aut_follow)
         self.add_module(tip_ik_mtx_blend)
 
         ik_tip_stretch = ik.Stretch(self.name.replace(extra="ikTipStretch"))
-        ik_tip_stretch.in_custom_stretch.default_value = 1
-        ik_tip_stretch.enable_soft_ik = False
-        ik_tip_stretch.indices = self.INDICES[:3]
-        ik_tip_stretch.external_structure = self.structure.structure
-        ik_tip_stretch.in_start_mtx.connect(self.in_parent)
-        ik_tip_stretch.in_inv_scale_mtx.connect(self.in_localize)
-        ik_tip_stretch.in_end_mtx.connect(tip_ik_mtx_blend.out_mtx)
-        ik_tip_stretch.in_soft_radius.default_value = 0.01
+        # ik_tip_stretch.in_custom_stretch.default_value = 1
+        # ik_tip_stretch.enable_soft_ik = False
+        # ik_tip_stretch.indices = self.INDICES[:3]
+        # ik_tip_stretch.external_structure = self.structure.structure
+        # ik_tip_stretch.in_start_mtx.connect(self.in_parent)
+        # ik_tip_stretch.in_inv_scale_mtx.connect(self.in_localize)
+        # ik_tip_stretch.in_end_mtx.connect(tip_ik_mtx_blend.out_mtx)
+        # ik_tip_stretch.in_soft_radius.default_value = 0.01
         self.ik_stretch = self.add_module(ik_tip_stretch)
 
         self.ik_tip = ik.IK(self.name.replace(extra="ikTip"))
-        self.ik_tip.in_stretch_flt.connect(ik_tip_stretch.out_length_flts)
-        self.ik_tip.in_pole_mtx.connect(self.ik_pole.out_world_mtx)
-        self.ik_tip.in_driver_mtx.connect(tip_ik_mtx_blend.out_mtx)
-        self.ik_tip.in_parent_mtx.connect(self.in_parent)
-        self.ik_tip.external_structure = self.structure.structure
-        self.ik_tip.indices = self.INDICES[:-1]
-        self.ik_tip.pole_index = self.INDICES[1]
+        # self.ik_tip.in_stretch_flt.connect(ik_tip_stretch.out_length_flts)
+        # self.ik_tip.in_pole_mtx.connect(self.ik_pole.out_world_mtx)
+        # self.ik_tip.in_driver_mtx.connect(tip_ik_mtx_blend.out_mtx)
+        # self.ik_tip.in_parent_mtx.connect(self.in_parent)
+        # self.ik_tip.external_structure = self.structure.structure
+        # self.ik_tip.indices = self.INDICES[:-1]
+        # self.ik_tip.pole_index = self.INDICES[1]
         self.add_module(self.ik_tip)
 
         self.aim = Aim(self.name.replace(extra="ikTipAim"))
@@ -151,7 +148,7 @@ class BipedFinger(builder.Builder):
         self.add_module(self.aim)
 
         if self.has_metacarpal:
-            self.metacarpal_ctrl = control.ControlGenerator(self.name.replace(extra="meta"))
+            self.metacarpal_ctrl = control.Control(self.name.replace(extra="meta"))
             self.metacarpal_ctrl.in_parent_mtx.connect(self.in_parent)
             self.metacarpal_ctrl.index = self.INDICES[0]
             self.metacarpal_ctrl.external_structure = self.structure.structure

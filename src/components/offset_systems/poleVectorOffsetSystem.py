@@ -1,9 +1,9 @@
 from maya import cmds
 
+from src.lib import guide
 from src.lib.nodes import Node
 from src.rig.snippets import ik
 from src.rig.stack import Stack, ZERO
-from src.lib import guide
 
 
 class PoleVectorOffsetSystem:

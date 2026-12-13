@@ -1,10 +1,10 @@
-from typing import Protocol, runtime_checkable
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import as_completed
+from typing import Protocol, runtime_checkable
 
-from src.rig.context import Context
 from src.architecture.signal import Signal
 from src.lib.naming import Name
+from src.rig.context import Context
 
 
 @runtime_checkable
@@ -14,11 +14,11 @@ class Buildable(Protocol):
 
 class Builder:
 
-    def __init__(self, name):
+    def __init__(self, name, context: Context):
         self.name = name
+        self.context: Context = context
         self.modules: list[Buildable] = list()
         self.stages: list[str] = list()
-        self.context: Context | None = None
         self.parallel_stages: list[str] = list()
 
         self.signal_module_started = Signal()
@@ -71,7 +71,10 @@ class Builder:
                     self.signal_module_ended.emit(stage, str(module.name))
         else:
             # Sequential execution
-            for module in modules:
+            for module in self.modules:
+                if not hasattr(module, stage):
+                    continue
+
                 self.signal_module_started.emit(stage, str(module.name))
                 getattr(module, stage)()
                 self.signal_module_ended.emit(stage, str(module.name))

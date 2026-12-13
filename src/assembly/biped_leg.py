@@ -1,25 +1,25 @@
 from maya.api import OpenMaya
 
 from src.architecture import builder
-from src.components.offset_systems.ankleIkOffsetSystem import AnkleIkOffsetSystem
-from src.components.offset_systems.fkStraigthOffsetSystem import FkStraightOffsetSystem
-from src.components.offset_systems.poleVectorOffsetSystem import PoleVectorOffsetSystem
-from src.components.offset_systems.bipedAnkleFkOffset import BipedAnkleFkOffsetSystem
-from src.components.matricesSwitch import MatricesSwitch
-from src.components.jointRenderer import JointRenderer
 from src.assembly.basic.fk_chain import FkChain
+from src.components import control, ik
 from src.components._comp_base import Component
 from src.components.footRoll import FootRoll
+from src.components.jointRenderer import JointRenderer
+from src.components.line import Line
+from src.components.mathFloat import OneMinus, Max
 from src.components.matricesMult import MatricesMult
+from src.components.matricesSwitch import MatricesSwitch
+from src.components.offset_systems.ankleIkOffsetSystem import AnkleIkOffsetSystem
+from src.components.offset_systems.bipedAnkleFkOffset import BipedAnkleFkOffsetSystem
+from src.components.offset_systems.fkStraigthOffsetSystem import FkStraightOffsetSystem
+from src.components.offset_systems.poleVectorOffsetSystem import PoleVectorOffsetSystem
 from src.components.piston import Piston
 from src.components.spaceSwitch import SpaceSwitch
-from src.components.mathFloat import OneMinus, Max
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX
-from src.components.line import Line
-from src.components import control, ik
 from src.lib import constants
 from src.lib.naming import Name
 from src.rig.controls import shape
+from src.rig.module.deferred_plug import DeferredPlug, MATRIX
 
 
 class BipedLeg(builder.Builder):
@@ -51,7 +51,7 @@ class BipedLeg(builder.Builder):
         self.in_local_parent = self.structure.add_deferred_plug(DeferredPlug("in_parent_local", "input", MATRIX))
         self.add_module(self.structure)
 
-        self.switch = control.ControlGenerator(self.name.replace(extra="switch"))
+        self.switch = control.Control(self.name.replace(extra="switch"))
         self.switch.index = self.INDICES[2]
         self.switch.external_structure = self.structure.structure
         self.switch.default_shape = self.switch_shape
@@ -130,7 +130,7 @@ class BipedLeg(builder.Builder):
         ik_offset.up_axis = "z"
         ik_offset.hip_index = self.INDICES[0]
 
-        self.ik_handle = control.ControlGenerator(self.name.replace(extra="ik", index=self.INDICES[2]))
+        self.ik_handle = control.Control(self.name.replace(extra="ik", index=self.INDICES[2]))
         self.ik_handle.set_offset_system(ik_offset)
         self.ik_handle.in_parent_mtx.connect(self.ik_spsw.out_mtx)
         self.ik_handle.in_visibility.connect(self.ik_vis.out_flt)
@@ -186,7 +186,7 @@ class BipedLeg(builder.Builder):
         self.pole_offset.end_index = self.INDICES[2]
         self.pole_offset.match_start_axis = "x"
 
-        self.ik_pole = control.ControlGenerator(self.name.replace(extra="ik", index="pole"))
+        self.ik_pole = control.Control(self.name.replace(extra="ik", index="pole"))
         self.ik_pole.in_parent_mtx.connect(self.in_global)
         self.ik_pole.in_visibility.connect(self.ik_vis.out_flt)
         self.ik_pole.external_structure = self.structure.structure

@@ -1,34 +1,51 @@
-from typing import Callable
+from typing import Callable, Protocol
 
 from maya import cmds
 from maya.api import OpenMaya
 
-from src.components._comp_base import Component
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX
+from src.components._comp_base import Component, LOGIC
 from src.lib import naming
+from src.lib import tree
+from src.lib.math import matrix
 from src.lib.nodes import Node
-from src.rig.snippets import surface
+from src.lib.sampler import MatrixSampler
 from src.rig.snippets import pins
+from src.rig.snippets import surface
 
 
-# import numpy
+class UvSampler(Protocol):
+
+    def sample(self, ribbon: Node) -> tuple[float, float]:
+        ...
+
+
+class TransformUvSampler:
+    def __init__(self, sampler: MatrixSampler):
+        self.sampler = sampler
+
+    def sample(self, ribbon: Node) -> tuple[float, float]:
+        ribbon_fn = OpenMaya.MFnNurbsSurface(tree.get_dag_path(ribbon))
+        p = matrix.get_point(self.sampler.sample())
+        _, u, v = ribbon_fn.closestPoint(p, space=OpenMaya.MSpace.kWorld)
+        return u, v
 
 
 class Ribbon(Component):
 
-    def __init__(self, name: naming.Name):
+    def __init__(self, name: naming.Name, sampler: list[UvSampler]):
         super().__init__(name)
 
-        # io
-        self.in_mtxs = self.register_input("in_mtx", dt="matrix", multi=True)
+        # ------- io
+        self.in_mtxs = self.register_input("in_mtxs", dt="matrix", multi=True)
         self.out_mtxs = self.register_output("out_mtxs", dt="matrix", multi=True)
 
-        self.sample_points: int = 10
+        # ---------- settings
+        self.sampler = sampler
+        self.parent_node: Node | None = None
         self.degree: int = 3
         self.flip_indices: list[int] = []
         self.normal_axis = "z"
         self.tangent_axis = "y"
-        self.uv_smoothing_iterations: int = 100
         self.alpha = 0.3
 
     def build(self):
@@ -40,8 +57,8 @@ class Ribbon(Component):
         surface_transform, surface_shape = self._build_ribbon(matrix_plugs)
         self._build_uv_pins(surface_shape)
 
-        pin = self._build_uv_pins(surface_shape)
-        self._distribute_uv_pins_even(pin)
+        if self.parent_node:
+            tree.parent(surface_transform, self.parent_node)
 
     def _build_uv_pins(self, surface_shape: Node):
         """
@@ -49,9 +66,7 @@ class Ribbon(Component):
         :param surface_shape:
         :return:
         """
-        u_mapping = [i / (self.sample_points - 1) for i in range(self.sample_points)]
-        uv_pin_builder = pins.UvPinBuilder()
-        uv_pin_builder.pin_name = f"{self.name}_uv_pin"
+        uv_pin_builder = pins.UvPinBuilder(self.name)
         uv_pin_builder.surface_shape = surface_shape
         uv_pin_builder.build()
 
@@ -60,39 +75,39 @@ class Ribbon(Component):
         pin.normalAxis.value = "xzy".index(self.normal_axis)
         pin.tangentAxis.value = "xzy".index(self.tangent_axis)
 
-        for i, u in enumerate(u_mapping):
-            pin.coordinate[i].value = [u, 0.5]
+        for i, sampler in enumerate(self.sampler):
+            pin.coordinate[i].value = sampler.sample(surface_shape)
             self.out_mtxs[i].connect(pin.outputMatrix[i])
 
         return pin
 
-    def _distribute_uv_pins_even(self, pin: Node):
-        """
-        Iterate over the pin position and smooth their distance till they are even spaced
-        :param pin:
-        :return:
-        """
-        for _iter in range(self.uv_smoothing_iterations):
-            points = [OpenMaya.MPoint(pin.outputMatrix[i].value[12:-1]) for i in range(self.sample_points)]
-            distances = [p1.distanceTo(p2) for p1, p2 in zip(points[:-1], points[1:])]
-            current_us = [pin.coordinate[i].value[0][0] for i in range(self.sample_points)]
-
-            for i in range(1, self.sample_points - 1):
-                u_prev = current_us[i - 1]
-                u_curr = current_us[i]
-                u_next = current_us[i + 1]
-
-                d_left = distances[i - 1]
-                d_right = distances[i]
-                denom = d_left + d_right
-
-                if denom < 1e-8:
-                    continue
-
-                error = (d_right - d_left) / denom
-                step = (u_next - u_prev) * error * self.alpha
-                new_u = u_curr + step
-                pin.coordinate[i].value = [new_u, 0.5]
+    # def _distribute_uv_pins_even(self, pin: Node):
+    #     """
+    #     Iterate over the pin position and smooth their distance till they are even spaced
+    #     :param pin:
+    #     :return:
+    #     """
+    #     for _iter in range(self.uv_smoothing_iterations):
+    #         points = [OpenMaya.MPoint(pin.outputMatrix[i].value[12:-1]) for i in range(self.sample_points)]
+    #         distances = [p1.distanceTo(p2) for p1, p2 in zip(points[:-1], points[1:])]
+    #         current_us = [pin.coordinate[i].value[0][0] for i in range(self.sample_points)]
+    #
+    #         for i in range(1, self.sample_points - 1):
+    #             u_prev = current_us[i - 1]
+    #             u_curr = current_us[i]
+    #             u_next = current_us[i + 1]
+    #
+    #             d_left = distances[i - 1]
+    #             d_right = distances[i]
+    #             denom = d_left + d_right
+    #
+    #             if denom < 1e-8:
+    #                 continue
+    #
+    #             error = (d_right - d_left) / denom
+    #             step = (u_next - u_prev) * error * self.alpha
+    #             new_u = u_curr + step
+    #             pin.coordinate[i].value = [new_u, 0.5]
 
     def _build_ribbon(self, matrix_plugs) -> tuple[Node, Node]:
         """
@@ -106,7 +121,6 @@ class Ribbon(Component):
         surface_builder.degree = self.degree
         surface_builder.flip_indices = self.flip_indices
         surface_builder.build()
-        # cmds.parent(surface_builder.out_surface_transform, self.structure.logic)
 
         return surface_builder.out_surface_transform, surface_builder.out_surface_shape
 
@@ -128,7 +142,7 @@ class RibbonSkin(Ribbon):
             degree=min(self.degree, len(matrix_plugs) - 1)
         )
         surface.set_points_on_surface(shape, points)
-        # cmds.parent(transform, self.structure.logic)
+        tree.parent(transform, self.structure[LOGIC])
 
         cmds.rebuildSurface(
             shape,
@@ -151,7 +165,7 @@ class RibbonSkin(Ribbon):
         for i, plug in enumerate(matrix_plugs):
             jnt = Node(self.name.replace(index=i, suffix="jnt")).create("joint")
             jnt.offsetParentMatrix.connect(plug)
-            # cmds.parent(jnt, self.structure.logic)
+            tree.parent(jnt, self.structure[LOGIC])
             joints.append(jnt)
 
         skc = cmds.skinCluster(joints, transform, toSelectedBones=True)[0]

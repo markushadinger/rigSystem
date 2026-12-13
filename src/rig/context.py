@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from src.lib.nodes import Node
 from src.lib.naming import Name
+from src.lib.nodes import Node
 
 
 class Context:
@@ -35,5 +35,5 @@ class Context:
     def get_deformer_path(self) -> Path:
         return self.data_path() / "deformer"
 
-    def get_mesh_deformer_path(self, mesh, deformer) -> Path:
+    def get_mesh_deformer_path(self, mesh: str, deformer: str) -> Path:
         return self.get_deformer_path() / mesh / deformer

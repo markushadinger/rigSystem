@@ -1,45 +1,61 @@
 from src.architecture import builder
-
-from src.components._comp_base import Component
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX, BOOL
-
-from src.components.control import ControlGenerator
-
+from src.components.control import Control
+from src.components.group import Group
 from src.lib.naming import Name
+from src.lib.nodes import Node
+from src.lib.sampler import MatrixSampler
+from src.rig.context import Context
+from src.rig.module.deferred_plug import MATRIX, BOOL
 
 
 class FkChain(builder.Builder):
-    def __init__(self, name: Name):
-        super().__init__(name)
+    def __init__(self, name: Name, context: Context):
+        super().__init__(name, context)
+
+        self.group = Group(self.name)
+        self.add_module(self.group)
+        self._matcher: list[tuple[str, MatrixSampler]] = []
 
         self.default_shape = None
         self.indices_without_shape = []
         self.indices = []
 
-        self.fk_modules: list[ControlGenerator] = []
+        self.fk_modules: list[Control] = []
 
-        self.structure = Component(self.name)
-        self.in_mtx = self.structure.add_deferred_plug(DeferredPlug("in_mtx", "input", MATRIX))
-        self.in_visibility = self.structure.add_deferred_plug(DeferredPlug("in_visibility", "input", BOOL))
-        self.out_mtx = self.structure.add_deferred_plug(DeferredPlug("out_mtx", "output", MATRIX, multi=True))
-        self.out_normalized_mtx = self.structure.add_deferred_plug(
-            DeferredPlug("out_norm_mtx", "output", MATRIX, multi=True))
-        self.add_module(self.structure)
+        self.in_mtx = self.group.register_input("in_mtx", **MATRIX)
+        self.in_visibility = self.group.register_input("in_visibility", **BOOL)
+        self.out_mtx = self.group.register_output("out_mtx", **MATRIX, multi=True)
 
-    def init_submodules(self):
+    @property
+    def parent_node(self) -> Node | None:
+        return self.group.parent
+
+    @parent_node.setter
+    def parent_node(self, node: Node | None):
+        self.group.parent = node
+
+    @property
+    def matcher(self) -> list[tuple[str, MatrixSampler]]:
+        return []
+
+    @matcher.setter
+    def matcher(self, matcher: list[tuple[str, MatrixSampler]]):
+        for m in self.fk_modules:
+            self.modules.remove(m)
+        self.fk_modules = []
+
         parent_plug = self.in_mtx
-        for i, index in enumerate(self.indices):
-            fk = ControlGenerator(self.name.replace(index=index))
-            fk.external_structure = self.structure
+        for i, (index, matcher) in enumerate(matcher):
+            fk = Control(self.name.replace(index=index))
             fk.default_shape = self.default_shape
+            fk.match = matcher
             fk.index = index
             fk.has_shape = index not in self.indices_without_shape
-            fk.external_structure = self.structure.structure
-            fk.in_parent_mtx.connect(parent_plug)
-            fk.in_visibility.connect(self.in_visibility)
+            fk.in_parent_mtx.connect_deferred(parent_plug)
+            fk.in_visibility.connect_deferred(self.in_visibility)
+            fk.parent_node = self.group.node
             self.add_module(fk)
             self.fk_modules.append(fk)
 
-            parent_plug = fk.out_normalized_mtx
-            self.out_mtx.connect(fk.out_world_mtx, dst_index=i)
-            self.out_normalized_mtx.connect(fk.out_normalized_mtx, dst_index=i)
+            parent_plug = fk.out_world_mtx
+            self.out_mtx[i].connect_deferred(fk.out_world_mtx)

@@ -1,7 +1,7 @@
 from src.components._comp_base import Component
 from src.lib import naming
-from src.rig.module.deferred_plug import FLOAT, DeferredPlug
 from src.lib.nodes import Node
+from src.rig.module.deferred_plug import FLOAT, DeferredPlug
 
 
 class OneMinus(Component):

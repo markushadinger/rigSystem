@@ -1,8 +1,7 @@
+from src import components
 from src.architecture.builder import Builder
 from src.architecture.builder_monitor import Monitor
-
 from src.components.prepScene import PrepSceneComponent
-from src import components
 from src.rig.context import Context
 
 STAGES_BUILD_FULL = ("prepare", "connect", "load_guide_data", "build_guides", "build", "cleanup")

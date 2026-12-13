@@ -1,32 +1,17 @@
 from src.architecture.builder import Builder
 from src.architecture.builder_monitor import Monitor
-
-from src.components.prepScene import PrepSceneComponent
-from src.components.group import Group
-from src.components.fileImport import ModelFileImport
 from src.components.fileImport import MayaFileImport
-
-from src.components.control import ControlGenerator
-from src.components.jointRenderer import JointRenderer
-from src.components.matrixInverse import MatrixInverse
-from src.components.matricesMult import MatricesMult
-from src.components.piston import Piston
+from src.components.fileImport import ModelFileImport
+from src.components.group import Group
 from src.components.matricesConstraint import MatricesConstraint
-from src.assembly.biped_spine import BipedSpine
-from src.assembly.biped_leg import BipedLeg
-from src.assembly.biped_neck import BipedNeck
-from src.assembly.biped_finger import BipedFinger
+from src.components.matrixBlend import MatrixBlend
+from src.components.piston import Piston
+from src.components.prepScene import PrepSceneComponent
 from src.components.ribbon import RibbonSkin
-
 from src.components.skinClusterImport import SkinClusterImport
+from src.lib.naming import Name
 from src.lib.nodes import Node
 from src.rig.context import Context
-
-from src.lib.naming import Name
-from src.rig.controls import shape
-
-from src.assembly import biped_arm
-from src.rig.module.deferred_plug import DeferredPlug
 
 STAGES_BUILD_FULL = (
     "prepare",
@@ -42,9 +27,7 @@ STAGES_BUILD_FULL = (
 class Rig(Builder):
 
     def __init__(self):
-        super().__init__("CharAndre")
-
-        self.context = Context("andre", r"P:\AndreJukeBox\assets", "character")
+        super().__init__("CharAndre", Context("andre", r"P:\AndreJukeBox\assets", "character"))
 
         prep_component = PrepSceneComponent(Name("prepScene"))
         self.modules.append(prep_component)
@@ -75,13 +58,21 @@ class Rig(Builder):
         neck_twist = Piston(Name("neckTwist", "c"))
         neck_twist.input_a.connect_deferred(Node(f"neck_c_0_skn").worldMatrix[0])
         neck_twist.input_b.connect_deferred(Node(f"neck_c_end_skn").worldMatrix[0])
-        neck_twist.sample_count = 3
+        neck_twist.sample_count = 2
         neck_twist.aim_axis = "y"
         neck_twist.up_axis = "x"
         self.add_module(neck_twist)
 
+        head_blend = MatrixBlend(Name("headBlend"))
+        head_blend.in_b.connect_deferred(Node("neck_c_end_skn").worldMatrix[0])
+        head_blend.in_a.connect_deferred(neck_twist.output_mtxs[neck_twist.sample_count-1])
+        head_blend.in_blend.set_deferred(0.2)
+        self.add_module(head_blend)
+
         neck_ribbon = RibbonSkin(Name("neckRibbon", "c"))
-        neck_ribbon.in_mtxs.connect_deferred(neck_twist.output_mtxs)
+        neck_ribbon.in_mtxs[0].connect_deferred(neck_twist.output_mtxs[0])
+        # neck_ribbon.in_mtxs[1].connect_deferred(neck_twist.output_mtxs[1])
+        neck_ribbon.in_mtxs[neck_twist.sample_count-1].connect_deferred(head_blend.out)
         neck_ribbon.sample_points = 4
         neck_ribbon.u_knot_count = 5
         neck_ribbon.degree = 2

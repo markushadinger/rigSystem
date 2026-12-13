@@ -1,35 +1,31 @@
 from maya.api import OpenMaya
 
 from src.architecture import builder
+from src.assembly.basic.fk_chain import FkChain
+from src.components import control, ik
+from src.components._comp_base import Component
+from src.components.jointRenderer import JointRenderer
+from src.components.line import Line
+from src.components.mathFloat import OneMinus, Max
+from src.components.matricesMult import MatricesMult
+from src.components.matricesSwitch import MatricesSwitch
 from src.components.offset_systems.bipedWristIkOffsetSystem import BipedWristIkOffsetSystem
 from src.components.offset_systems.fkStraigthOffsetSystem import FkStraightOffsetSystem
-
 from src.components.offset_systems.poleVectorOffsetSystem import PoleVectorOffsetSystem
-
-from src.components.matricesSwitch import MatricesSwitch
-from src.components.jointRenderer import JointRenderer
-from src.assembly.basic.fk_chain import FkChain
-from src.components.line import Line
-from src.components.spaceSwitch import SpaceSwitch
-from src.components._comp_base import Component
 from src.components.piston import Piston
-from src.components.matricesMult import MatricesMult
-from src.components.mathFloat import OneMinus, Max
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX
-
+from src.components.spaceSwitch import SpaceSwitch
 from src.lib import constants
-
-from src.components import control, ik
-
 from src.lib.naming import Name
+from src.rig.context import Context
 from src.rig.controls import shape
+from src.rig.module.deferred_plug import DeferredPlug, MATRIX
 
 
 class BipedArm(builder.Builder):
     INDICES = ["shoulder", "elbow", "wrist"]
 
-    def __init__(self, name: Name):
-        super().__init__(name)
+    def __init__(self, name: Name, context:Context):
+        super().__init__(name, context)
 
         self.color = shape.SIDE_COLOR[self.name.side]
         self.ik_shape = shape.ShapeData(
@@ -54,7 +50,7 @@ class BipedArm(builder.Builder):
         self.out_joints = self.structure.add_deferred_plug(DeferredPlug("out_joints", "output", MATRIX, multi=True))
         self.add_module(self.structure)
 
-        self.switch = control.ControlGenerator(self.name.replace(extra="switch"))
+        self.switch = control.Control(self.name.replace(extra="switch"))
         self.switch.index = self.INDICES[-1]
         self.switch.external_structure = self.structure.structure
         self.switch.default_shape = self.switch_shape
@@ -133,7 +129,7 @@ class BipedArm(builder.Builder):
 
         ]
 
-        self.ik_handle = control.ControlGenerator(self.name.replace(extra="ik", index=self.INDICES[-1]))
+        self.ik_handle = control.Control(self.name.replace(extra="ik", index=self.INDICES[-1]))
         self.ik_handle.set_offset_system(ik_offset)
         self.ik_handle.in_parent_mtx.connect(self.ik_spsw.out_mtx)
         self.ik_handle.in_visibility.connect(self.ik_vis.out_flt)
@@ -168,7 +164,7 @@ class BipedArm(builder.Builder):
         self.pole_spsw.translation = True
         self.add_module(self.pole_spsw)
 
-        self.ik_pole = control.ControlGenerator(self.name.replace(extra="ik", index="pole"))
+        self.ik_pole = control.Control(self.name.replace(extra="ik", index="pole"))
         self.ik_pole.in_visibility.connect(self.ik_vis.out_flt)
         self.ik_pole.in_parent_mtx.connect(self.pole_spsw.out_mtx)
         self.ik_pole.external_structure = self.structure.structure
