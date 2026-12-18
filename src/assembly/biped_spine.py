@@ -3,13 +3,11 @@ from collections.abc import Sequence
 from src.architecture import builder
 from src.components.control import FkControls
 from src.components.group import Group
-from src.components.jointRenderer import JointRenderer
 from src.components.matricesMult import MatricesMult
 from src.components.ribbon import Ribbon, TransformUvSampler
 from src.lib.naming import Name
 from src.lib.nodes import Node
 from src.lib.sampler import MatrixSampler
-from src.rig.context import Context
 from src.rig.controls import shape
 
 
@@ -18,13 +16,12 @@ class BipedSpine(builder.Builder):
     def __init__(
             self,
             name: Name,
-            context: Context,
             spine_indices: Sequence[str],
             hip_indices: Sequence[str],
             spine_sampler: Sequence[MatrixSampler],
             hip_sampler: Sequence[MatrixSampler],
     ):
-        super().__init__(name, context)
+        super().__init__(name)
 
         self.group = Group(self.name)
         self.control_node = self.group.add_sub_node("control")
@@ -32,7 +29,6 @@ class BipedSpine(builder.Builder):
         self.add_module(self.group)
 
         # ----- io
-        self.in_global = self.group.register_input("in_global", dt="matrix")
         self.in_localize = self.group.register_input("in_localize", dt="matrix")
         self.in_parent = self.group.register_input("in_parent", dt="matrix")
 
@@ -76,7 +72,7 @@ class BipedSpine(builder.Builder):
         self.localize_joints.in_b_mtx.connect_deferred(self.in_localize)
         self.add_module(self.localize_joints)
 
-        uv_sampler = [TransformUvSampler(s) for s in [*hip_sampler, *spine_sampler]]
+        uv_sampler = TransformUvSampler([*hip_sampler, *spine_sampler])
         self.ribbon = Ribbon(self.name.replace(extra="ribbon"), uv_sampler)
         self.ribbon.in_mtxs.connect_deferred(self.localize_joints.out_mtx)
         self.ribbon.flip_indices = list(range(len(hip_indices)))
@@ -85,11 +81,11 @@ class BipedSpine(builder.Builder):
         self.add_module(self.ribbon)
 
         self.out_local_start_mtx.connect_deferred(self.ribbon.out_mtxs[0])
-        self.out_local_end_mtx.connect_deferred(self.ribbon.out_mtxs[len(uv_sampler) - 1])
+        self.out_local_end_mtx.connect_deferred(self.ribbon.out_mtxs[len(uv_sampler.sampler) - 1])
         self.out_control_start_mtx.connect_deferred(self.hip_fk.out_world_mtx[len(hip_indices) - 1])
         self.out_control_end_mtx.connect_deferred(self.spine_fk.out_world_mtx[len(spine_indices) - 1])
 
-        for i in range(len(uv_sampler)):
+        for i in range(len(uv_sampler.sampler)):
             self.out_local_mtxs[i].connect_deferred(self.ribbon.out_mtxs[i])
 
     @property

@@ -1,6 +1,6 @@
 from src.architecture import builder
 from src.components import control
-from src.components._comp_base import Component
+from src.components.component import Component
 from src.components.jointRenderer import JointRenderer
 from src.components.matricesMult import MatricesMult
 from src.components.matrixBlend import MatrixLocalBlend

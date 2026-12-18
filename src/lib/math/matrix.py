@@ -1,3 +1,6 @@
+from numbers import Number
+from typing import Iterable
+
 from maya.api.OpenMaya import MMatrix, MVector, MTransformationMatrix, MSpace, MPoint
 
 
@@ -6,8 +9,27 @@ def get_point(mtx: MMatrix) -> MPoint:
 
 
 def get_matrix_from_axis(x: MVector, y: MVector, z: MVector, p: MPoint) -> MMatrix:
-    data = list(x) + [0] + list(y) + [0] + list(z) + [0] + list(p)
+    data = [*list(x), 0, *list(y), 0, *list(z), 0, *list(p)]
     return MMatrix(data)
+
+
+def get_axis(matrix: MMatrix, axis: str) -> MVector:
+    index = "xyz".index(axis.lower())
+    return MVector(
+        matrix[4 * index + 0],
+        matrix[4 * index + 1],
+        matrix[4 * index + 2],
+    )
+
+
+def set_axis(matrix, axis: str, value: MVector) -> MMatrix:
+    index = "xyz".index(axis.lower())
+
+    mtx = MMatrix(matrix)
+    mtx[index * 4 + 0] = value[0]
+    mtx[index * 4 + 1] = value[1]
+    mtx[index * 4 + 2] = value[2]
+    return mtx
 
 
 def get_matrix_from_aim_up_pos(
@@ -33,15 +55,10 @@ def get_matrix_from_aim_up_pos(
     rows[up_row] = up_vector
     rows[side_row] = side_vector
 
-    return MMatrix([
-        [rows[0].x, rows[0].y, rows[0].z, 0.0],
-        [rows[1].x, rows[1].y, rows[1].z, 0.0],
-        [rows[2].x, rows[2].y, rows[2].z, 0.0],
-        [pos.x, pos.y, pos.z, 1.0],
-    ])
+    return get_matrix_from_axis(rows[0], rows[1], rows[2], pos)
 
 
-def replace_position(matrix: MMatrix, pos: MPoint | MVector) -> MMatrix:
+def set_point(matrix: MMatrix, pos: MPoint | MVector) -> MMatrix:
     ret_mtx = MMatrix(matrix)
     ret_mtx[12] = pos[0]
     ret_mtx[13] = pos[1]
@@ -49,5 +66,23 @@ def replace_position(matrix: MMatrix, pos: MPoint | MVector) -> MMatrix:
     return ret_mtx
 
 
-def position_from_matrix(matrix: MMatrix) -> MPoint:
-    return MPoint([matrix[12], matrix[13], matrix[14]])
+def reorder_axis(matrix: MMatrix, x: str, y: str, z: str) -> MMatrix:
+    return get_matrix_from_axis(
+        get_axis(matrix, x),
+        get_axis(matrix, y),
+        get_axis(matrix, z),
+        get_point(matrix)
+    )
+
+
+def is_matrix_value(value) -> bool:
+    if isinstance(value, MMatrix):
+        return True
+
+    if isinstance(value, Iterable):
+        if len(value) != 16:
+            return False
+
+        return all(isinstance(v, (int, float)) for v in value)
+
+    return False

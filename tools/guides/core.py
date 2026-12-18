@@ -109,6 +109,3 @@ def assign_guide_to_skeleton(skeleton_nodes: list[Node]):
             pre_bind_plug.connect(guide_node.worldInverseMatrix[0])
 
 
-def remove_guides(guide_nodes: list[Node]):
-    for node in guide_nodes:
-        pass

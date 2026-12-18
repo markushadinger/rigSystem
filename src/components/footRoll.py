@@ -1,7 +1,7 @@
 from maya import cmds
 from maya.api import OpenMaya
 
-from src.components._comp_base import MacroComponent
+from src.components.component import Component
 from src.lib import guide
 from src.lib import joint
 from src.lib import naming
@@ -10,7 +10,7 @@ from src.rig.controls import control
 from src.rig.module.deferred_plug import DeferredPlug, MATRIX, FLOAT
 
 
-class FootRoll(MacroComponent):
+class FootRoll(Component):
     in_parent_mtx = DeferredPlug("parent_mtx", "input", MATRIX)
     in_local_toe_mtx = DeferredPlug("local_toe_mtx", "input", MATRIX)
     in_local_ball_mtx = DeferredPlug("local_toe_mtx", "input", MATRIX)

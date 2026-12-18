@@ -48,7 +48,7 @@ class FkChain(builder.Builder):
         for i, (index, matcher) in enumerate(matcher):
             fk = Control(self.name.replace(index=index))
             fk.default_shape = self.default_shape
-            fk.match = matcher
+            fk.sampler = matcher
             fk.index = index
             fk.has_shape = index not in self.indices_without_shape
             fk.in_parent_mtx.connect_deferred(parent_plug)

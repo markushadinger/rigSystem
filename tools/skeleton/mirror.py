@@ -21,6 +21,7 @@ def flip(nodes: list[Node]):
 
 
 def mirror(nodes: list[Node]):
+    nodes = [Node(n) for n in nodes]
     nodes.sort(key=tree.get_node_depth, reverse=False)
     other_nodes = [str(n.replace("_r_", "_l_")) for n in nodes]
     mirror_matrices = [transform.get_matrix(n) * MIRROR_MATRIX for n in other_nodes]

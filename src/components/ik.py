@@ -1,80 +1,75 @@
 import math
-from typing import Callable
+from typing import Sequence
 
-from maya import cmds
 from maya.api import OpenMaya
 
-from src.components._comp_base import MacroComponent
-from src.lib import guide
+from src.components.component import Component
 from src.lib import joint
+from src.lib import tree, transform
 from src.lib.math import matrix
 from src.lib.naming import Name
 from src.lib.nodes import Node
-from src.rig.controls import control
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX, FLOAT
+from src.lib.sampler import MatrixSampler
+from src.rig.module.deferred_plug import MATRIX, FLOAT
 from src.rig.snippets import ik
 
 
-class IK(MacroComponent):
-    in_parent_mtx = DeferredPlug("parent_mtx", "input", MATRIX)
-    in_driver_mtx = DeferredPlug("driver_mtx", "input", MATRIX)
-    in_pole_mtx = DeferredPlug("pole_mtx", "input", MATRIX)
-    in_stretch_flt = DeferredPlug("stretch_flt", "input", FLOAT, multi=True)
+class IK(Component):
 
-    out_mtx = DeferredPlug("out_mtx", "output", MATRIX, multi=True)
-    out_normalized_mtx = DeferredPlug("out_normalized_mtx", "output", MATRIX, multi=True)
-
-    def __init__(self, name: Name):
+    def __init__(self, name: Name, sampler: Sequence[MatrixSampler]):
         super().__init__(name)
 
+        # --- io
+        self.in_parent_mtx = self.register_input("parent_mtx", **MATRIX)
+        self.in_driver_mtx = self.register_input("driver_mtx", **MATRIX)
+        self.in_pole_mtx = self.register_input("pole_mtx", **MATRIX)
+        self.in_stretch_flt = self.register_input("stretch_flt", **FLOAT, multi=True, dv=1)
+
+        self.out_mtx = self.register_output("out_mtx", **MATRIX, multi=True)
+
+        # --- settings
+        self.parent_node: Node | None = None
+
         self.pole_vector_distance = 10.0
-        self.indices: list[str] = []
         self.pole_index: str | None = None
         self._additions = []
 
-        self._joints: list[Node] | None = None
-
-        self.in_stretch_flt.default_value = 1
-
-        self.tip_system: Callable[[IK], None] | None = None
+        # --- data
+        self._sampler = sampler
+        self._joints: list[Node] = []
 
     def build(self):
+        super().build()
+        matrices = [s.sample() for s in self._sampler]
 
-        self._build_chain()
-
-        ik_handle, pole_constraint = ik.build_pole_ik(
-            name=self.name.replace(suffix="ikh"),
-            chain=self.joints,
-            driver_plug=self.in_driver_mtx.plug,
-            pole_plug=self.in_pole_mtx.plug
-        )
-        cmds.parent(ik_handle, self.structure.logic)
-        cmds.parent(pole_constraint, self.structure.logic)
-
-        for i, jnt in enumerate(self.joints):
-            self.out_normalized_mtx.plug[i].connect(control.get_normalized_matrix_output(jnt))
-            self.out_mtx.plug[i].connect(jnt.worldMatrix[0])
-
-        self._setup_stretch()
-
-        if self.tip_system:
-            self.tip_system(self)
-
-    def _build_chain(self):
-        """
-        build the joint chain
-        :return:
-        """
-
-        guide_matrices = [OpenMaya.MMatrix(guide.get_world_matrix(self.name.replace(index=i))) for i in self.indices]
-
-        self.joints = joint.create_chain(
-            matrices=guide_matrices,
+        # build chain
+        self._joints = joint.create_chain(
+            matrices=matrices,
             name=self.name.replace(suffix="jnt"),
             skin_joint=False
         )
-        cmds.parent(self.joints[0], self.structure.logic)
-        self.joints[0].offsetParentMatrix.connect(self.in_parent_mtx.plug)
+        self._joints[0].offsetParentMatrix.connect(self.in_parent_mtx)
+        transform.set_matrix(self._joints[0], matrices[0])
+
+        # setup ik
+        ik_handle, pole_constraint = ik.build_pole_ik(
+            name=self.name.replace(suffix="ikh"),
+            chain=self._joints,
+            driver_plug=self.in_driver_mtx,
+            pole_plug=self.in_pole_mtx
+        )
+
+        transform.set_matrix(ik_handle, matrices[-1])
+
+        self._setup_stretch()
+
+        if self.parent_node:
+            tree.parent(self._joints[0], self.parent_node)
+            tree.parent(ik_handle, self.parent_node)
+            tree.parent(pole_constraint, self.parent_node)
+
+        for i, jnt in enumerate(self._joints):
+            self.out_mtx[i].connect(jnt.worldMatrix[0])
 
     def _setup_stretch(self):
         """
@@ -82,65 +77,71 @@ class IK(MacroComponent):
         ignore inputs that are not connected
         :return:
         """
-        stretch_indices = self.in_stretch_flt.plug.connected_indices()
-        for i, index in enumerate(self.indices[1:]):
-            if i not in stretch_indices:
-                continue
-
-            jnt = self.joints[i + 1]
-
-            stretch_node = Node(self.name.replace(suffix="div", index=index)).create("multiplyDivide")
+        stretch_indices = self.in_stretch_flt.connected_indices()
+        for i in stretch_indices:
+            jnt = self._joints[i + 1]
+            stretch_node = Node(self.name.replace(suffix="div", index=i)).create("multiplyDivide")
             stretch_node.input1.value = jnt.t.value[0]
-            stretch_node.input2X.connect(self.in_stretch_flt.plug[i])
-            stretch_node.input2Y.connect(self.in_stretch_flt.plug[i])
-            stretch_node.input2Z.connect(self.in_stretch_flt.plug[i])
+            stretch_node.input2X.connect(self.in_stretch_flt[i])
+            stretch_node.input2Y.connect(self.in_stretch_flt[i])
+            stretch_node.input2Z.connect(self.in_stretch_flt[i])
             jnt.t.connect(stretch_node.output)
 
 
-class Stretch(MacroComponent):
-    in_start_mtx = DeferredPlug("in_end_mtx", "input", MATRIX)
-    in_end_mtx = DeferredPlug("in_end_mtx", "input", MATRIX)
-    in_inv_scale_mtx = DeferredPlug("in_inverse_mtx", "input", MATRIX)
-    in_custom_stretch = DeferredPlug("in_custom_stretch", "input", FLOAT, multi=True)
-    in_soft_radius = DeferredPlug("in_soft_radius", "input", FLOAT)
-    out_length_flts = DeferredPlug("out_flts", "output", FLOAT, multi=True)
+class Stretch(Component):
 
-    def __init__(self, name: Name):
+    def __init__(self, name: Name, sampler: Sequence[MatrixSampler]):
         super().__init__(name)
 
-        self.indices: list = []
+        # ----- io
+        self.in_start_mtx = self.register_input("in_start_mtx", **MATRIX)
+        self.in_end_mtx = self.register_input("in_end_mtx", **MATRIX)
+        self.in_inv_scale_mtx = self.register_input("in_inverse_mtx", **MATRIX)
+        self.in_custom_stretch = self.register_input("in_custom_stretch", **FLOAT, multi=True, dv=1)
+        self.in_soft_radius = self.register_input("in_soft_radius", **FLOAT)
+        self.out_length_flts = self.register_output("out_flts", **FLOAT, multi=True)
+
+        # ---- settings
         self.enable_soft_ik = True
 
+        # ---- data
+        self._sampler = sampler
+
     def build(self):
-        guide_matrices = [OpenMaya.MMatrix(guide.get_world_matrix(self.name.replace(index=i))) for i in self.indices]
+        super().build()
+
+        guide_matrices = [s.sample() for s in self._sampler]
         points = [matrix.get_point(m) for m in guide_matrices]
         distances = [p1.distanceTo(p2) for p1, p2 in zip(points, points[1:])]
-
         chain_length = Node(self.name.replace(suffix="sum")).create("sum")
-        custom_indices = self.in_custom_stretch.plug.connected_indices()
+
+        segment_count = len(distances)
+
+        start_mtx = OpenMaya.MMatrix(self.in_start_mtx.value)
+        start_offset = guide_matrices[0] * start_mtx.inverse()
+
+        end_mtx = OpenMaya.MMatrix(self.in_end_mtx.value)
+        end_offset = guide_matrices[-1] * end_mtx.inverse()
+
+        start_mmlt = Node(self.name.replace(suffix="mmlt", index="start")).create("multMatrix")
+        start_mmlt.matrixIn[0].value = start_offset
+        start_mmlt.matrixIn[1].connect(self.in_start_mtx)
+        start_mmlt.matrixIn[2].connect(self.in_inv_scale_mtx)
+
+        end_mmlt = Node(self.name.replace(suffix="mmlt", index="end")).create("multMatrix")
+        end_mmlt.matrixIn[0].value = end_offset
+        end_mmlt.matrixIn[1].connect(self.in_end_mtx)
+        end_mmlt.matrixIn[2].connect(self.in_inv_scale_mtx)
 
         # set default length values
         for i, d in enumerate(distances):
             chain_length.input[i].value = d
 
-        for i, index in enumerate(self.indices[1:]):
-            if i not in custom_indices:
-                continue
-
-            mult = Node(self.name.replace(suffix="mult", index=index)).create("multiply")
+        for i in range(segment_count):
+            mult = Node(self.name.replace(suffix="mult", index=i)).create("multiply")
             mult.input[0].value = distances[i]
-            mult.input[1].connect(self.in_custom_stretch.plug[i])
+            mult.input[1].connect(self.in_custom_stretch[i])
             chain_length.input[i].connect(mult.output)
-
-        start_mmlt = Node(self.name.replace(suffix="mmlt", index="start")).create("multMatrix")
-        start_mmlt.matrixIn[0].value = guide_matrices[0]
-        start_mmlt.matrixIn[1].connect(self.in_start_mtx.plug)
-        start_mmlt.matrixIn[2].connect(self.in_inv_scale_mtx.plug)
-
-        end_mmlt = Node(self.name.replace(suffix="mmlt", index="end")).create("multMatrix")
-        end_mmlt.matrixIn[0].value = guide_matrices[-1]
-        end_mmlt.matrixIn[1].connect(self.in_end_mtx.plug)
-        end_mmlt.matrixIn[2].connect(self.in_inv_scale_mtx.plug)
 
         control_distance = Node(self.name.replace(suffix="distance")).create("distanceBetween")
         control_distance.inMatrix1.connect(start_mmlt.matrixSum)
@@ -149,7 +150,7 @@ class Stretch(MacroComponent):
         if self.enable_soft_ik:
             soft_start = Node(self.name.replace(index="soft", suffix="minus")).create("subtract")
             soft_start.input1.connect(chain_length.output)
-            soft_start.input2.connect(self.in_soft_radius.plug)
+            soft_start.input2.connect(self.in_soft_radius)
 
             exp_length = Node(self.name.replace(index="soft", suffix="minus")).create("subtract")
             exp_length.input1.connect(control_distance.distance)
@@ -157,7 +158,7 @@ class Stretch(MacroComponent):
 
             exp_divide = Node(self.name.replace(index="soft", suffix="div")).create("divide")
             exp_divide.input1.connect(exp_length.output)
-            exp_divide.input2.connect(self.in_soft_radius.plug)
+            exp_divide.input2.connect(self.in_soft_radius)
 
             neg_mult = Node(self.name.replace(index="soft", suffix="mult")).create("multiply")
             neg_mult.input[0].connect(exp_divide.output)
@@ -173,7 +174,7 @@ class Stretch(MacroComponent):
 
             neg_mult = Node(self.name.replace(index="soft", suffix="mult")).create("multiply")
             neg_mult.input[0].connect(one_minus.output)
-            neg_mult.input[1].connect(self.in_soft_radius.plug)
+            neg_mult.input[1].connect(self.in_soft_radius)
 
             soft_distance = Node(self.name.replace(index="soft", suffix="sum")).create("sum")
             soft_distance.input[0].connect(neg_mult.output)
@@ -201,34 +202,10 @@ class Stretch(MacroComponent):
         maximum.input[0].value = 1
         maximum.input[1].connect(stretch_plug)
 
-        for i, index in enumerate(self.indices[1:]):
-            out_plug = maximum.output
+        for i in range(segment_count):
+            final_mult = Node(self.name.replace(index=i, suffix="mult")).create("multiply")
+            final_mult.input[0].connect(maximum.output)
+            final_mult.input[1].connect(self.in_custom_stretch[i])
+            out_plug = final_mult.output
 
-            if i in custom_indices:
-                final_mult = Node(self.name.replace(index=index, suffix="mult")).create("multiply")
-                final_mult.input[0].connect(out_plug)
-                final_mult.input[1].connect(self.in_custom_stretch.plug[i])
-                out_plug = final_mult.output
-
-            self.out_length_flts.plug[i].connect(out_plug)
-
-
-class LockTipSystem:
-    def build(self, component: IK):
-        tip_jnt = component.joints[-1]
-
-        mmlt = Node(component.name.replace(suffix="mmlt")).create("multMatrix")
-        mmlt.matrixIn[0].connect(component.in_driver_mtx.plug)
-        mmlt.matrixIn[1].connect(tip_jnt.parentInverseMatrix[0])
-
-        rot = Node(component.name.replace(suffix="mrot")).create("rotationFromMatrix")
-        rot.input.connect(mmlt.matrixSum)
-        tip_jnt.rotate.connect(rot.output)
-
-
-class AimTipSystem:
-
-    def build(self, component: IK):
-        end_joint = component.joints[-1]
-
-        Node.create("aimMatrix")
+            self.out_length_flts[i].connect(out_plug)

@@ -1,13 +1,13 @@
 from maya import cmds
 
-from src.components._comp_base import MacroComponent
+from src.components.component import Component
 from src.lib import guide
 from src.lib import joint
 from src.lib import naming
 from src.rig.module.deferred_plug import MATRIX, DeferredPlug
 
 
-class JointRenderer(MacroComponent):
+class JointRenderer(Component):
     in_mtxs = DeferredPlug("input", "input", MATRIX, multi=True)
 
     def __init__(self, name: naming.Name):

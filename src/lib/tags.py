@@ -2,6 +2,8 @@ import json
 
 from maya import cmds
 
+from src.lib.logger import logger
+
 TAG_ATTR = "tags"
 COMPONENT_ATTR = "component"
 
@@ -104,7 +106,7 @@ def get_component_tag(node: str) -> str:
     :return: Component tag or None
     """
     if not cmds.objExists(f"{node}.{COMPONENT_ATTR}"):
-        print(f"Node {node}.{COMPONENT_ATTR} does not have a component tag.")
+        logger.warning(f"Node {node}.{COMPONENT_ATTR} does not have a component tag.")
         return ""
 
     return cmds.getAttr(f"{node}.{COMPONENT_ATTR}")

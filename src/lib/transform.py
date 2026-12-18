@@ -6,6 +6,7 @@ Unless stated otherwise, ``world_space=True`` works in world space and
 ``world_space=False`` works in the node's local (object) space.
 """
 from maya import cmds
+from maya.api import OpenMaya
 from maya.api.OpenMaya import MVector, MPoint, MMatrix, MEulerRotation, MAngle
 
 from src.lib.nodes import Node, Plug
@@ -126,7 +127,22 @@ def reset_rotation(node: Node, world_space: bool = True):
         world_space: Align the node to the world axes if True, zero the local
             rotation if False.
     """
-    cmds.xform(node, worldSpace=world_space, rotation=[0, 0, 0])
+    cmds.xform(node, worldSpace=world_space, rotation=[0.0, 0.0, 0.0])
+
+
+def reset_scale(node: Node, world_space: bool = True):
+    """Set the rotation of a node to zero.
+
+    Args:
+        node: Transform to modify.
+        world_space: Align the node to the world axes if True, zero the local
+            rotation if False.
+    """
+    set_scale(node, [1, 1, 1], world_space=world_space)
+
+
+def reset_matrix(node: Node, world_space: bool = True):
+    set_matrix(node, world_space=world_space, matrix=OpenMaya.MMatrix())
 
 
 def match(target: Node, source: Node):
@@ -179,7 +195,7 @@ def get_vector(node: Node, axis: str, world_space: bool = True) -> MVector:
     ])
 
 
-def matrix_constraint(node: Node, mtx_plug: Plug, offset: bool = True, local:bool=False):
+def matrix_constraint(node: Node, mtx_plug: Plug, offset: bool = True, local: bool = False):
     """Drive a node with a matrix plug through its ``offsetParentMatrix``.
 
     Args:

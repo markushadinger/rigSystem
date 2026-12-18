@@ -1,12 +1,13 @@
 import logging
 from pathlib import Path
-
+import os
 import numpy
 
 from src.lib.deformer.skinCluster.core import SkinData
 
 
 def save(path: Path, data: SkinData):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     numpy.savez_compressed(path.resolve(), **data.__dict__)
     logging.info(f"Save to {path}")
 

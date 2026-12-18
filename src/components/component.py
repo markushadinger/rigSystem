@@ -1,4 +1,3 @@
-from src.lib import tree
 from src.lib.naming import Name
 from src.lib.nodes import Node, Plug
 from src.rig.context import Context
@@ -37,16 +36,6 @@ class Component:
         self._output_plugs.append((plug, settings))
         return plug
 
-    def add_structure(self, name: str) -> Node:
-
-        if ROOT not in self.structure:
-            self.structure[ROOT] = Node(self.name).create("transform")
-
-        node = Node(self.name.replace(suffix=name)).create("transform")
-        tree.parent(node, self.structure[ROOT])
-        self.structure[name] = node
-        return node
-
     def prepare(self):
         # build input and output node
         self._input.create("simpleTestNode")
@@ -82,5 +71,3 @@ class Component:
                     this_plug[i].connect(other_plug[i])
 
 
-class MacroComponent(Component):
-    pass

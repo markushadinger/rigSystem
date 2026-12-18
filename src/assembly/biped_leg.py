@@ -3,7 +3,7 @@ from maya.api import OpenMaya
 from src.architecture import builder
 from src.assembly.basic.fk_chain import FkChain
 from src.components import control, ik
-from src.components._comp_base import Component
+from src.components.component import Component
 from src.components.footRoll import FootRoll
 from src.components.jointRenderer import JointRenderer
 from src.components.line import Line

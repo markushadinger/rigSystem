@@ -2,7 +2,7 @@ from pathlib import Path
 
 from maya import cmds
 
-from src.components._comp_base import Component
+from src.components.component import Component
 from src.lib import tree
 from src.lib import version
 from src.lib.naming import Name

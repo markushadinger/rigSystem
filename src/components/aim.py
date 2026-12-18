@@ -1,4 +1,4 @@
-from src.components._comp_base import MacroComponent
+from src.components.component import Component
 from src.lib import naming
 from src.lib.nodes import Node
 from src.rig.module.deferred_plug import DeferredPlug, MATRIX
@@ -16,29 +16,30 @@ VECTOR_MAPPING = {
 }
 
 
-class Aim(MacroComponent):
-    in_mtx = DeferredPlug("in_mtx", "input", MATRIX)
-    target_mtx = DeferredPlug("target_mtx", "input", MATRIX)
-    up_mtx = DeferredPlug("up_mtx", "input", MATRIX)
-    out_mtx = DeferredPlug("out_mtx", "output", MATRIX)
+class Aim(Component):
 
     def __init__(self, name: naming.Name):
         super().__init__(name)
+
+        # ---- io
+        self.in_mtx = self.register_input("in_mtx", **MATRIX)
+        self.target_mtx = self.register_input("target_mtx", **MATRIX)
+        self.up_mtx = self.register_input("up_mtx", **MATRIX)
+        self.out_mtx = self.register_output("out_mtx", **MATRIX)
         self.aim_vector: str = 'x'
         self.up_vector: str = "z"
 
     def build(self):
-
         up_axis = Node(self.name.replace(suffix="axis")).create("axisFromMatrix")
-        up_axis.input.connect(self.up_mtx.plug)
+        up_axis.input.connect(self.up_mtx)
         up_axis.axis.value = "xyz".index(self.up_vector)
 
         aim_mtx = Node(self.name.replace(suffix="aim")).create("aimMatrix")
-        aim_mtx.inputMatrix.connect(self.in_mtx.plug)
-        aim_mtx.primaryTargetMatrix.connect(self.target_mtx.plug)
+        aim_mtx.inputMatrix.connect(self.in_mtx)
+        aim_mtx.primaryTargetMatrix.connect(self.target_mtx)
         aim_mtx.primaryInputAxis.value = VECTOR_MAPPING[self.aim_vector]
         aim_mtx.primaryMode.value = 1
         aim_mtx.secondaryTargetVector.connect(up_axis.output)
         aim_mtx.secondaryInputAxis.value = VECTOR_MAPPING[self.up_vector]
         aim_mtx.secondaryMode.value = 2
-        self.out_mtx.plug.connect(aim_mtx.outputMatrix)
+        self.out_mtx.connect(aim_mtx.outputMatrix)

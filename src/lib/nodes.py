@@ -3,6 +3,8 @@ from typing import Iterable, Callable, Any
 from maya import cmds
 from maya.api import OpenMaya
 
+from src.lib.logger import logger
+from src.lib.math import matrix
 from src.lib.naming import Name
 
 
@@ -28,7 +30,7 @@ class Plug(str):
         return self._node
 
     @property
-    def value(self) -> any:
+    def value(self) -> Any:
         return cmds.getAttr(str(self))
 
     @value.setter
@@ -37,7 +39,7 @@ class Plug(str):
             cmds.setAttr(self, v, type="string")
             return
 
-        if is_matrix_value(v):
+        if matrix.is_matrix_value(v):
             cmds.setAttr(self, *v, type="matrix")
             return
 
@@ -94,7 +96,6 @@ class Plug(str):
             return
 
         for i, p in enumerate(plug):
-            print(self[i])
             self.node._deferred_connect[str(self[i])] = str(p)
 
     def set_deferred(self, value):
@@ -129,6 +130,9 @@ class Plug(str):
 
         return int(self.name.split("[")[-1][:-1])
 
+    def get_length(self) -> int:
+        return cmds.getAttr(self, size=True)
+
     def __setattr__(self, key, value):
         if key.startswith("_"):
             super().__setattr__(key, value)
@@ -144,6 +148,8 @@ class Plug(str):
         return Plug(self.node, f"{self.name}[{index}]")
 
     def __getattr__(self, item: str) -> "Plug":
+        if item.startswith("__"):
+            raise AttributeError(item)
         return Plug(self.node, f"{self.name}.{item}")
 
     def __hash__(self) -> int:
@@ -156,6 +162,7 @@ class Node(str):
         self._deferred_connect: dict[str, str] = {}
         self._deferred_value: dict = {}
         self._deferred_attributes: list[dict] = []
+        self._deferred_removed_attribute: list[str] = []
 
     def __new__(cls, node: str | Name):
         obj = super().__new__(cls, str(node))
@@ -168,6 +175,8 @@ class Node(str):
         return str(self) == str(other)
 
     def __getattr__(self, item: str) -> Plug:
+        if item.startswith("__"):
+            raise AttributeError(item)
         return Plug(self, item)
 
     def create(self, node_type: str, **kwargs) -> "Node":
@@ -210,8 +219,17 @@ class Node(str):
         self._deferred_attributes.append({"name": name, **kwargs})
         return Plug(self, name)
 
+    def remove_attribute_deferred(self, name: str):
+        self._deferred_removed_attribute.append(name)
+
     def exists(self) -> bool:
         return cmds.objExists(self)
+
+    def remove_attribute(self, attribute: str):
+        plug = Plug(self, attribute)
+        plug.lock = True
+        plug.k = False
+        plug.cb = False
 
     @property
     def type(self) -> str:
@@ -221,27 +239,14 @@ class Node(str):
         return bool(cmds.objectType(self, isAType=t))
 
     def resolve_deferred(self):
+        for attr in self._deferred_attributes:
+            self.add_attribute(**attr)
+
+        for attr in self._deferred_removed_attribute:
+            self.remove_attribute(attr)
+
         for src, value in self._deferred_value.items():
             Plug.from_string(src).value = value
 
         for src, plug in self._deferred_connect.items():
             Plug.from_string(src).connect(Plug.from_string(plug))
-
-
-class DeferredNode:
-    def __init__(self):
-        self._node: Node | None = None
-
-    @property
-    def node(self) -> Node | None:
-        return self._node
-
-
-def is_matrix_value(value: any) -> bool:
-    if isinstance(value, OpenMaya.MMatrix):
-        return True
-
-    if isinstance(value, Iterable) and len(value) == 16 and all(isinstance(v, (int, float)) for v in value):
-        return True
-
-    return False

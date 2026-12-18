@@ -1,9 +1,9 @@
-from typing import Callable, Protocol
+from typing import Callable, Protocol, Sequence
 
 from maya import cmds
 from maya.api import OpenMaya
 
-from src.components._comp_base import Component, LOGIC
+from src.components.component import Component
 from src.lib import naming
 from src.lib import tree
 from src.lib.math import matrix
@@ -12,27 +12,34 @@ from src.lib.sampler import MatrixSampler
 from src.rig.snippets import pins
 from src.rig.snippets import surface
 
+UV = tuple[float, float]
+
 
 class UvSampler(Protocol):
 
-    def sample(self, ribbon: Node) -> tuple[float, float]:
+    def sample(self, ribbon: Node) -> list[UV]:
         ...
 
 
 class TransformUvSampler:
-    def __init__(self, sampler: MatrixSampler):
+    def __init__(self, sampler: Sequence[MatrixSampler]):
         self.sampler = sampler
 
-    def sample(self, ribbon: Node) -> tuple[float, float]:
+    def sample(self, ribbon: Node) -> list[UV]:
         ribbon_fn = OpenMaya.MFnNurbsSurface(tree.get_dag_path(ribbon))
-        p = matrix.get_point(self.sampler.sample())
-        _, u, v = ribbon_fn.closestPoint(p, space=OpenMaya.MSpace.kWorld)
-        return u, v
+        out = []
+
+        for s in self.sampler:
+            p = matrix.get_point(s.sample())
+            _, u, v = ribbon_fn.closestPoint(p, space=OpenMaya.MSpace.kWorld)
+            out.append((u, v))
+
+        return out
 
 
 class Ribbon(Component):
 
-    def __init__(self, name: naming.Name, sampler: list[UvSampler]):
+    def __init__(self, name: naming.Name, sampler: UvSampler):
         super().__init__(name)
 
         # ------- io
@@ -75,8 +82,9 @@ class Ribbon(Component):
         pin.normalAxis.value = "xzy".index(self.normal_axis)
         pin.tangentAxis.value = "xzy".index(self.tangent_axis)
 
-        for i, sampler in enumerate(self.sampler):
-            pin.coordinate[i].value = sampler.sample(surface_shape)
+        uvs = self.sampler.sample(surface_shape)
+        for i, uv in enumerate(uvs):
+            pin.coordinate[i].value = uv
             self.out_mtxs[i].connect(pin.outputMatrix[i])
 
         return pin
@@ -127,9 +135,8 @@ class Ribbon(Component):
 
 class RibbonSkin(Ribbon):
 
-    def __init__(self, name: naming.Name):
-        super().__init__(name)
-
+    def __init__(self, name: naming.Name, sampler: UvSampler):
+        super().__init__(name, sampler)
         self.u_knot_count: int = 10
 
     def _build_ribbon(self, matrix_plugs) -> tuple[Node, Node]:
@@ -142,7 +149,6 @@ class RibbonSkin(Ribbon):
             degree=min(self.degree, len(matrix_plugs) - 1)
         )
         surface.set_points_on_surface(shape, points)
-        tree.parent(transform, self.structure[LOGIC])
 
         cmds.rebuildSurface(
             shape,
@@ -165,12 +171,13 @@ class RibbonSkin(Ribbon):
         for i, plug in enumerate(matrix_plugs):
             jnt = Node(self.name.replace(index=i, suffix="jnt")).create("joint")
             jnt.offsetParentMatrix.connect(plug)
-            tree.parent(jnt, self.structure[LOGIC])
             joints.append(jnt)
 
         skc = cmds.skinCluster(joints, transform, toSelectedBones=True)[0]
-
         skin_points_based_on_matrix(points, transform, joints, skc, linear)
+
+        if self.parent_node:
+            tree.parent(joints, self.parent_node)
 
         return transform, shape
 

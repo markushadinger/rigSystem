@@ -1,6 +1,6 @@
 from maya import cmds
 
-from src.components._comp_base import Component
+from src.components.component import Component
 
 
 class PrepSceneComponent(Component):

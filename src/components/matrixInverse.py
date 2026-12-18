@@ -1,9 +1,9 @@
-from src.components._comp_base import MacroComponent
+from src.components.component import Component
 from src.lib.naming import Name
 from src.lib.nodes import Node
 
 
-class MatrixInverse(MacroComponent):
+class MatrixInverse(Component):
 
     def __init__(self, name: Name):
         super().__init__(name)

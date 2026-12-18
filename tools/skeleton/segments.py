@@ -49,7 +49,7 @@ def orient(segment: list[Node], world_up: OpenMaya.MVector, aim_axis: str, up_ax
         seg_matrices.append(mtx)
 
     end_pos = transform.get_position(segment[-1])
-    end_mtx = matrix.replace_position(seg_matrices[-1], end_pos)
+    end_mtx = matrix.set_point(seg_matrices[-1], end_pos)
     seg_matrices.append(end_mtx)
 
     for n, mtx in zip(segment, seg_matrices):

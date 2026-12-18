@@ -1,14 +1,19 @@
 from src.architecture.builder import Builder
 from src.architecture.builder_monitor import Monitor
+from src.assembly.biped_arm import BipedArm
+from src.assembly.biped_finger import BipedFinger
+from src.assembly.biped_neck import BipedNeck
 from src.assembly.biped_spine import BipedSpine
 from src.components.control import Control
 # from src.components.fileImport import GuideFileImport
 from src.components.fileImport import ModelFileImport, MayaFileImport
 from src.components.group import Group
 from src.components.matricesConstraint import MatricesConstraint
+from src.components.matricesMult import MatricesMult
 from src.components.matrixInverse import MatrixInverse
 from src.components.prepScene import PrepSceneComponent
 from src.components.skinClusterImport import SkinClusterImport
+from src.components.spaceSwitch import SpaceSwitchData
 from src.lib.naming import Name
 from src.lib.nodes import Node
 from src.lib.sampler import TransformSampler
@@ -24,6 +29,26 @@ STAGES_BUILD_FULL = [
     "import_deformer",
     "tpose"
 ]
+
+SKELETON_MAPPING = {
+    "arm_l": ["arm_l_shoulder_skn", "arm_l_elbow_skn", "arm_l_wrist_skn"],
+    "arm_r": ["arm_r_shoulder_skn", "arm_r_elbow_skn", "arm_r_wrist_skn"],
+    "arm_l_upper": [f"arm_l_upper{i}_skn" for i in range(5)],
+    "arm_l_lower": [f"arm_l_lower{i}_skn" for i in range(5)],
+    "arm_r_upper": [f"arm_r_upper{i}_skn" for i in range(5)],
+    "arm_r_lower": [f"arm_r_lower{i}_skn" for i in range(5)],
+    "thumb_l": [f'thumb_l_{i}_skn' for i in range(4)],
+    "index_l": ['index_l_meta_skn', *[f'index_l_{i}_skn' for i in range(4)]],
+    "middle_l": ['middle_l_meta_skn', *[f'middle_l_{i}_skn' for i in range(4)]],
+    "ring_l": ['ring_l_meta_skn', *[f'ring_l_{i}_skn' for i in range(4)]],
+    "pinky_l": ['pinky_l_meta_skn', *[f'pinky_l_{i}_skn' for i in range(4)]],
+    "thumb_r": [f'thumb_r_{i}_skn' for i in range(4)],
+    "index_r": ['index_r_meta_skn', *[f'index_r_{i}_skn' for i in range(4)]],
+    "middle_r": ['middle_r_meta_skn', *[f'middle_r_{i}_skn' for i in range(4)]],
+    "ring_r": ['ring_r_meta_skn', *[f'ring_r_{i}_skn' for i in range(4)]],
+    "pinky_r": ['pinky_r_meta_skn', *[f'pinky_r_{i}_skn' for i in range(4)]],
+
+}
 
 
 class Rig(Builder):
@@ -67,12 +92,14 @@ class Rig(Builder):
         placer.parent_node = self.puppet_node
         self.modules.append(placer)
 
+        self.model_node.offsetParentMatrix.connect_deferred(placer.out_world_mtx)
+
         placer_inverse = MatrixInverse(placer.name.replace(extra="inverse"))
         placer_inverse.in_mtx.connect_deferred(placer.out_world_mtx)
         self.add_module(placer_inverse)
 
         root = Control(Name("root", side="c"))
-        root.match = TransformSampler(Node("root_c_skn"))
+        root.sampler = TransformSampler(Node("root_c_skn"))
         root.in_parent_mtx.connect_deferred(placer.out_world_mtx)
         root.orient_to_world = True
         root.parent_node = self.puppet_node
@@ -82,12 +109,12 @@ class Rig(Builder):
             degree=1)
         self.modules.append(root)
 
+        # ---- spine
         spine_name = Name("spine", side="c")
         spine_nodes = [Node(spine_name.replace(index=i, suffix="skn")) for i in [0, 1, 2, "end"]]
         hip_nodes = [Node(spine_name.replace(index=i, suffix="skn")) for i in ["hip0", "hip1"]]
         spine = BipedSpine(
             name=Name("spine", side="c"),
-            context=self.context,
             spine_indices=["0", "1", "2", "end"],
             hip_indices=["0", "1"],
             spine_sampler=[TransformSampler(n) for n in spine_nodes],
@@ -103,89 +130,127 @@ class Rig(Builder):
         spine_constrain.nodes = [*hip_nodes, *spine_nodes]
         self.add_module(spine_constrain)
 
-        return
+        # ---- neck
 
-        # neck = BipedNeck(Name("neck", side="c"))
-        # neck.in_parent.connect(spine.out_end)
-        # # neck spsw
-        # neck.in_localize.connect(placer_inverse.out_mtx)
-        # neck.neck_spsw.target_mtxs.connect(spine.out_end, dst_index=0)
-        # neck.neck_spsw.target_mtxs.connect(root.out_normalized_mtx, dst_index=1)
-        # neck.neck_spsw.target_mtxs.connect(placer.out_normalized_mtx, dst_index=2)
-        # neck.neck_spsw_attr.settings["en"] = "spine:root:global"
-        # # head spsw
-        # neck.head_spsw.target_mtxs.connect(neck.neck_ctrl.out_normalized_mtx, dst_index=0)
-        # neck.head_spsw.target_mtxs.connect(spine.out_end, dst_index=1)
-        # neck.head_spsw.target_mtxs.connect(root.out_normalized_mtx, dst_index=2)
-        # neck.head_spsw.target_mtxs.connect(placer.out_normalized_mtx, dst_index=3)
-        # neck.head_spsw_attr.settings["en"] = "neck:spine:root:global"
-        # self.add_module(neck)
-        #
-        # for side in "lr":
-        #     clavicle = ControlGenerator(Name("clavicle", side=side))
-        #     clavicle.in_parent_mtx.connect(spine.out_end)
-        #     clavicle.default_shape = shape.ShapeData(
-        #         points=shape.translate(shape.rotate(shape.scale(shape.QUATER_SPHERE, 12), [90, 90, 0]), [5, 0, 0]),
-        #         color=shape.SIDE_COLOR[side],
-        #         degree=1)
-        #     self.modules.append(clavicle)
-        #
-        #     clavicle_local = MatricesMult(clavicle.name.replace(extra="local"))
-        #     clavicle_local.external_structure = clavicle.structure
-        #     clavicle_local.in_mtxs.connect(clavicle.out_normalized_mtx, dst_index=0)
-        #     clavicle_local.in_parent_mtx.connect(placer_inverse.out_mtx)
-        #     self.add_module(clavicle_local)
-        #
-        #     clavicle_output = JointRenderer(clavicle.name.replace(extra="skin"))
-        #     clavicle_output.external_structure = clavicle.structure
-        #     clavicle_output.in_mtxs.connect(clavicle_local.out_mtxs)
-        #     clavicle_output.nice_name = clavicle.name
-        #     clavicle_output.for_skinning = True
-        #     self.add_module(clavicle_output)
-        #
-        #     arm = biped_arm.BipedArm(Name("arm", side=side))
-        #     arm.in_global.connect(placer.out_normalized_mtx)
-        #     arm.in_parent.connect(clavicle.out_normalized_mtx)
-        #     arm.in_localize.connect(placer_inverse.out_mtx)
-        #     arm.in_local_parent.connect(clavicle_local.out_mtxs, src_index=0)
-        #     arm.pole_offset.distance = 50
-        #     arm.fk_ik_attr.settings["dv"] = 0
-        #     # arm fk spsw
-        #     arm.fk_spsw.target_mtxs.connect(clavicle.out_normalized_mtx, dst_index=0)
-        #     arm.fk_spsw.target_mtxs.connect(spine.out_end, dst_index=1)
-        #     arm.fk_spsw.target_mtxs.connect(root.out_normalized_mtx, dst_index=2)
-        #     arm.fk_spsw.target_mtxs.connect(placer.out_normalized_mtx, dst_index=3)
-        #     arm.fk_spsw_attr.settings["en"] = "clavicle:spine:root:global"
-        #     arm.fk_spsw_attr.settings["dv"] = 1
-        #     # arm ik spsw
-        #     arm.ik_spsw.target_mtxs.connect(clavicle.out_normalized_mtx, dst_index=0)
-        #     arm.ik_spsw.target_mtxs.connect(spine.out_end, dst_index=1)
-        #     arm.ik_spsw.target_mtxs.connect(root.out_normalized_mtx, dst_index=2)
-        #     arm.ik_spsw.target_mtxs.connect(placer.out_normalized_mtx, dst_index=3)
-        #     arm.ik_spsw_attr.settings["en"] = "clavicle:spine:root:global"
-        #     arm.ik_spsw_attr.settings["dv"] = 3
-        #     # arm pole spsw
-        #     arm.pole_spsw.target_mtxs.connect(arm.ik_handle.out_normalized_mtx, dst_index=0)
-        #     arm.pole_spsw.target_mtxs.connect(clavicle.out_normalized_mtx, dst_index=1)
-        #     arm.pole_spsw.target_mtxs.connect(spine.out_end, dst_index=2)
-        #     arm.pole_spsw.target_mtxs.connect(root.out_normalized_mtx, dst_index=3)
-        #     arm.pole_spsw.target_mtxs.connect(placer.out_normalized_mtx, dst_index=4)
-        #     arm.pole_spsw_attr.settings["en"] = "hand:clavicle:spine:root:global"
-        #     arm.pole_spsw_attr.settings["dv"] = 4
-        #     self.modules.append(arm)
-        #
-        #     arm.switch.add_seperator("Finger")
-        #
-        #     for finger in ["thumb", "index", "middle", "ring", "pinky"]:
-        #         finger_fk_ik = arm.switch.add_attr(f"{finger}_fkIk", at="short", min=0, max=1, k=True)
-        #
-        #         finger_mod = BipedFinger(
-        #             name=Name(finger, side=side),
-        #             has_metacarpal=finger is not "thumb")
-        #         finger_mod.in_parent.connect(arm.out_joints, src_index=2)
-        #         finger_mod.in_localize.connect(placer_inverse.out_mtx)
-        #         finger_mod.fk_ik_attr.connect(finger_fk_ik)
-        #         self.add_module(finger_mod)
+        neck_space_switch_data = SpaceSwitchData()
+        neck_space_switch_data.targets.append(("spine", spine.out_control_end_mtx))
+        neck_space_switch_data.targets.append(("root", root.out_world_mtx))
+        neck_space_switch_data.targets.append(("placer", placer.out_world_mtx))
+
+        skn_nodes = [Node(f"neck_c_{n}_skn") for n in ["0", "end"]]
+        skn_twist_nodes = [Node(f"neck_c_twist{n}_skn") for n in range(4)]
+        neck = BipedNeck(
+            name=Name("neck", side="c"),
+            sampler=[TransformSampler(n) for n in skn_nodes],
+            twist_sampler=[TransformSampler(n) for n in skn_twist_nodes],
+            space_switch_data=neck_space_switch_data
+        )
+        neck.parent_node = self.puppet_node
+        neck.in_parent.connect_deferred(spine.out_control_end_mtx)
+        neck.in_localize.connect_deferred(placer_inverse.out_mtx)
+        self.add_module(neck)
+
+        neck_twist_constrain = MatricesConstraint(Name("neck", side="c", extra="constTwist"))
+        neck_twist_constrain.input.connect_deferred(neck.out_twist_mtxs)
+        neck_twist_constrain.nodes = skn_twist_nodes
+        self.add_module(neck_twist_constrain)
+
+        neck_constrain = MatricesConstraint(Name("neck", side="c", extra="const"))
+        neck_constrain.input[0].connect_deferred(neck.out_twist_mtxs[0])
+        neck_constrain.input[1].connect_deferred(neck.out_head_mtx)
+        neck_constrain.nodes = skn_nodes
+        self.add_module(neck_constrain)
+
+        for side in "lr":
+            clavicle_node = Node(f"clavicle_{side}_0_skn")
+            clavicle = Control(Name("clavicle", side=side))
+            clavicle.sampler = TransformSampler(clavicle_node)
+            clavicle.parent_node = self.puppet_node
+            clavicle.in_parent_mtx.connect_deferred(spine.out_control_end_mtx)
+            clavicle.default_shape = shape.ShapeData(
+                points=shape.translate(shape.rotate(shape.scale(shape.QUATER_SPHERE, 12), [90, 90, 0]), [5, 0, 0]),
+                color=shape.SIDE_COLOR[side],
+                degree=1)
+            self.modules.append(clavicle)
+
+            clavicle_local = MatricesMult(clavicle.name.replace(extra="local"), a_is_multi=False)
+            clavicle_local.in_a_mtx.connect_deferred(clavicle.out_world_mtx)
+            clavicle_local.in_b_mtx.connect_deferred(placer_inverse.out_mtx)
+            self.add_module(clavicle_local)
+
+            clavicle_constrain = MatricesConstraint(Name("clavicle", side=side, extra="const"))
+            clavicle_constrain.input[0].connect_deferred(clavicle_local.out_mtx)
+            clavicle_constrain.nodes = [clavicle_node]
+            self.add_module(clavicle_constrain)
+
+            # arm
+
+            arm_nodes = [Node(n) for n in SKELETON_MAPPING[f"arm_{side}"]]
+            arm_upper_nodes = [Node(n) for n in SKELETON_MAPPING[f"arm_{side}_upper"]]
+            arm_lower_nodes = [Node(n) for n in SKELETON_MAPPING[f"arm_{side}_lower"]]
+
+            arm_fk_spsw_data = SpaceSwitchData()
+            arm_fk_spsw_data.targets.append(("clavicle", clavicle.out_world_mtx))
+            arm_fk_spsw_data.targets.append(("spine", spine.out_control_end_mtx))
+            arm_fk_spsw_data.targets.append(("root", root.out_world_mtx))
+            arm_fk_spsw_data.targets.append(("placer", placer.out_world_mtx))
+            arm_fk_spsw_data.default = "root"
+
+            arm = BipedArm(
+                name=Name("arm", side=side),
+                sampler=[TransformSampler(n) for n in arm_nodes],
+                upper_sampler=[TransformSampler(n) for n in arm_upper_nodes],
+                lower_sampler=[TransformSampler(n) for n in arm_lower_nodes],
+                fk_space_switch_data=arm_fk_spsw_data,
+                ik_space_switch_data=arm_fk_spsw_data,
+            )
+            arm.parent_node = self.puppet_node
+            arm.in_parent.connect_deferred(clavicle.out_world_mtx)
+            arm.in_localize.connect_deferred(placer_inverse.out_mtx)
+            arm.pole_offset.distance = 50
+            self.modules.append(arm)
+
+            arm_constraint = MatricesConstraint(Name("arm", side=side, extra="const"))
+            arm_constraint.input.connect_deferred(arm.out_mtxs)
+            arm_constraint.nodes = arm_nodes
+            self.add_module(arm_constraint)
+
+            arm_upper_constraint = MatricesConstraint(Name("armUpper", side=side, extra="const"))
+            arm_upper_constraint.input.connect_deferred(arm.out_upper_mtxs)
+            arm_upper_constraint.nodes = arm_upper_nodes
+            self.add_module(arm_upper_constraint)
+
+            arm_lower_constraint = MatricesConstraint(Name("armLower", side=side, extra="const"))
+            arm_lower_constraint.input.connect_deferred(arm.out_lower_mtxs)
+            arm_lower_constraint.nodes = arm_lower_nodes
+            self.add_module(arm_lower_constraint)
+
+            arm.switch.add_seperator("Finger")
+
+            for finger in ["thumb", "index", "middle", "ring", "pinky"]:
+                has_meta = finger != "thumb"
+                finger_name = Name(finger, side=side)
+                finger_nodes = [Node(n) for n in SKELETON_MAPPING[str(finger_name)]]
+                metacarpal_node = finger_nodes[0] if has_meta else None
+                finger_nodes = finger_nodes[1:] if has_meta else finger_nodes
+
+                finger_fk_ik = arm.switch.add_attribute(f"{finger}_fkIk", at="short", min=0, max=1, k=True)
+
+                finger_mod = BipedFinger(
+                    name=Name(finger, side=side),
+                    meta_sampler=TransformSampler(metacarpal_node) if metacarpal_node else None,
+                    sampler=[TransformSampler(n) for n in finger_nodes]
+                )
+                finger_mod.parent_node = self.puppet_node
+                finger_mod.in_parent.connect_deferred(arm.out_ws_mtxs[2])
+                finger_mod.in_localize.connect_deferred(placer_inverse.out_mtx)
+                finger_mod.fk_ik_attr.connect_deferred(finger_fk_ik)
+                self.add_module(finger_mod)
+
+                finger_constraint = MatricesConstraint(Name(finger, side=side, extra="const"))
+                finger_constraint.input.connect_deferred(finger_mod.out_ls)
+                finger_constraint.nodes = finger_nodes[:-1]
+                self.add_module(finger_constraint)
         #
         # for side in "lr":
         #     leg = BipedLeg(Name("leg", side=side))
@@ -212,7 +277,6 @@ class Rig(Builder):
 
     def start_build(self, stages: list[str] | None = None):
         self.stages = stages or STAGES_BUILD_FULL
-        # self.parallel_stages = ["load_guide_data", "load_build_data", "load_deformer_data"]
 
         monitor = Monitor(self)
         self.run()

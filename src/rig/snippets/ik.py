@@ -1,4 +1,5 @@
 from maya import cmds
+from maya.OpenMaya import MPoint
 from maya.api.OpenMaya import MMatrix
 
 from src.lib import naming
@@ -7,9 +8,9 @@ from src.lib.nodes import Node
 from src.lib.nodes import Plug
 
 
-def get_pole_vector_matrix(am: MMatrix, bm: MMatrix, cm: MMatrix, distance: float) -> MMatrix:
+def get_pole_point(am: MMatrix, bm: MMatrix, cm: MMatrix, distance: float) -> MPoint:
     """
-    returns the matrix of the pole vector
+    returns the point of the pole vector
     :param am:
     :param bm:
     :param cm:
@@ -20,11 +21,12 @@ def get_pole_vector_matrix(am: MMatrix, bm: MMatrix, cm: MMatrix, distance: floa
     b = matrix.get_point(bm)
     c = matrix.get_point(cm)
 
-    aim = (c - a).normalize()
-    aim_center = a + ((b - a) * aim) * aim
-    side = (b - aim_center).normalize()
-    up = aim ^ side
-    return matrix.get_matrix_from_axis(aim, side, up, b + side * distance)
+    ac = c - a
+    ab = b - a
+    aim = ac.normalize()
+    t = aim * ab
+    direction = (b - (a + aim * t)).normalize()
+    return b + direction * distance
 
 
 def build_pole_ik(
@@ -33,7 +35,7 @@ def build_pole_ik(
         driver_plug: Plug,
         pole_plug: Plug,
         maintain_offset: bool = False
-) -> (Node, Node):
+) -> tuple[Node, Node]:
     """
 
     :param name:
@@ -72,18 +74,3 @@ def build_pole_ik(
     ik_handle.poleVector.connect(pole_const.constraintTranslate)
 
     return ik_handle, pole_const
-
-
-class SimpleBuilder:
-    def __init__(self, name: str):
-        self.name: str = name
-        self.init_matrices: list = []
-
-        self.in_target_vector: Plug | None = None
-        self.in_start_vector: Plug | None = None
-        self.out_joints: list[Node] | None = None
-
-    def build(self):
-        for i, mtx in enumerate(self.init_matrices):
-            jnt = Node(naming.get_name(self.name, index=i, suffix="jnt")).create("joint")
-            cmds.xform()

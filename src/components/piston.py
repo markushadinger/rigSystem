@@ -1,6 +1,6 @@
 from maya.api import OpenMaya
 
-from src.components._comp_base import Component
+from src.components.component import Component
 from src.lib import naming
 from src.lib.nodes import Node, Plug
 
@@ -25,6 +25,8 @@ class Piston(Component):
         # -- inputs
         self.input_a: Plug = self.register_input("input_a", dt="matrix")
         self.input_b: Plug = self.register_input("input_b", dt="matrix")
+        self.input_a_up: Plug = self.register_input("input_a_up", dt="matrix")
+        self.input_b_up: Plug = self.register_input("input_b_up", dt="matrix")
 
         # --- outputs
         self.output_mtxs: Plug = self.register_output("outputs", dt="matrix", multi=True)
@@ -45,11 +47,11 @@ class Piston(Component):
 
         start_up_vec = Node(self.name.replace(index="start", suffix="up")).create("axisFromMatrix")
         start_up_vec.axis.value = "xyz".index(self.start_up_axis)
-        start_up_vec.input.connect(self.input_a)
+        start_up_vec.input.connect(self.input_a_up if self.input_a_up.get_in_connection() else self.input_a)
 
         end_up_vec = Node(self.name.replace(index="end", suffix="up")).create("axisFromMatrix")
         end_up_vec.axis.value = "xyz".index(self.end_up_axis)
-        end_up_vec.input.connect(self.input_b)
+        end_up_vec.input.connect(self.input_b_up if self.input_b_up.get_in_connection() else self.input_b)
 
         start_aim_mtx = Node(self.name.replace(index="start", suffix="aim")).create("aimMatrix")
         start_aim_mtx.inputMatrix.connect(self.input_a)
