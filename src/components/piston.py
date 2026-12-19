@@ -45,15 +45,15 @@ class Piston(Component):
         factors = self.factors or [i / (self.sample_count - 1.0) for i in range(self.sample_count)]
         aim_vector = OpenMaya.MVector(VECTOR_MAPPING[self.aim_axis])
 
-        start_up_vec = Node(self.name.replace(index="start", suffix="up")).create("axisFromMatrix")
+        start_up_vec = Node(self.name(index="start", suffix="up")).create("axisFromMatrix")
         start_up_vec.axis.value = "xyz".index(self.start_up_axis)
         start_up_vec.input.connect(self.input_a_up if self.input_a_up.get_in_connection() else self.input_a)
 
-        end_up_vec = Node(self.name.replace(index="end", suffix="up")).create("axisFromMatrix")
+        end_up_vec = Node(self.name(index="end", suffix="up")).create("axisFromMatrix")
         end_up_vec.axis.value = "xyz".index(self.end_up_axis)
         end_up_vec.input.connect(self.input_b_up if self.input_b_up.get_in_connection() else self.input_b)
 
-        start_aim_mtx = Node(self.name.replace(index="start", suffix="aim")).create("aimMatrix")
+        start_aim_mtx = Node(self.name(index="start", suffix="aim")).create("aimMatrix")
         start_aim_mtx.inputMatrix.connect(self.input_a)
         start_aim_mtx.primaryTargetMatrix.connect(self.input_b)
         start_aim_mtx.primaryInputAxis.value = aim_vector
@@ -62,7 +62,7 @@ class Piston(Component):
         start_aim_mtx.secondaryInputAxis.value = VECTOR_MAPPING[self.up_axis]
         start_aim_mtx.secondaryMode.value = 2
 
-        end_aim_mtx = Node(self.name.replace(index="end", suffix="aim")).create("aimMatrix")
+        end_aim_mtx = Node(self.name(index="end", suffix="aim")).create("aimMatrix")
         end_aim_mtx.inputMatrix.connect(self.input_b)
         end_aim_mtx.primaryTargetMatrix.connect(self.input_a)
         end_aim_mtx.primaryInputAxis.value = -aim_vector
@@ -72,7 +72,7 @@ class Piston(Component):
         end_aim_mtx.secondaryMode.value = 2
 
         for i, factor in enumerate(factors):
-            blend = Node(self.name.replace(index=i, suffix="blend")).create("blendMatrix")
+            blend = Node(self.name(index=i, suffix="blend")).create("blendMatrix")
             blend.inputMatrix.connect(start_aim_mtx.outputMatrix)
             blend.target[0].targetMatrix.connect(end_aim_mtx.outputMatrix)
             blend.target[0].weight.value = factor

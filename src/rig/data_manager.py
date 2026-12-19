@@ -3,8 +3,7 @@ from pathlib import Path
 
 from maya.api import OpenMaya
 
-from src.lib import version as version_lib
-from src.lib.io import json
+from src.lib import version as version_lib, json
 from src.lib.naming import Name
 
 
@@ -59,7 +58,7 @@ class GuideDataManager(JsonDataManager):
 
     @indices.setter
     def indices(self, value: list[str]):
-        self._indices = [self.name.replace(index=i, extra=None) for i in value]
+        self._indices = [self.name(index=i, extra="") for i in value]
 
     @property
     def matrices(self) -> list[OpenMaya.MMatrix]:

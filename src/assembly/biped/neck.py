@@ -10,9 +10,9 @@ from src.components.ribbon import RibbonSkin, TransformUvSampler
 from src.components.spaceSwitch import SpaceSwitch, SpaceSwitchData
 from src.lib.naming import Name
 from src.lib.nodes import Node
-from src.lib.sampler import MatrixSampler
+from src.lib.sampler import Sampler
 from src.rig.controls import shape
-from src.rig.module.deferred_plug import MATRIX
+from src.lib.constants import MATRIX
 
 
 class BipedNeck(builder.Builder):
@@ -21,8 +21,8 @@ class BipedNeck(builder.Builder):
     def __init__(
             self,
             name: Name,
-            sampler: Sequence[MatrixSampler],
-            twist_sampler: Sequence[MatrixSampler],
+            sampler: Sequence[Sampler],
+            twist_sampler: Sequence[Sampler],
             space_switch_data: SpaceSwitchData
     ):
         super().__init__(name)
@@ -53,13 +53,13 @@ class BipedNeck(builder.Builder):
             degree=1)
 
         # ---- logic
-        self.neck_spsw = SpaceSwitch(self.name.replace(extra=f"startSpsw"), sampler[0])
+        self.neck_spsw = SpaceSwitch(self.name(extra=f"startSpsw"), sampler[0])
         self.neck_spsw.data = space_switch_data
         self.neck_spsw.in_parent_mtx.connect_deferred(self.in_parent)
         self.neck_spsw.rotation = True
         self.add_module(self.neck_spsw)
 
-        self.neck_ctrl = control.Control(self.name.replace(extra=self.INDICES[0]))
+        self.neck_ctrl = control.Control(self.name(extra=self.INDICES[0]))
         self.neck_ctrl.sampler = sampler[0]
         self.neck_ctrl.in_parent_mtx.connect_deferred(self.neck_spsw.out_mtx)
         self.neck_ctrl.parent_node = self.control_node
@@ -73,13 +73,13 @@ class BipedNeck(builder.Builder):
         head_spsw_data = SpaceSwitchData()
         head_spsw_data.targets = [("neck", self.neck_ctrl.out_world_mtx), *space_switch_data.targets]
 
-        self.head_spsw = SpaceSwitch(self.name.replace(extra=f"endSpsw"), sampler[-1])
+        self.head_spsw = SpaceSwitch(self.name(extra=f"endSpsw"), sampler[-1])
         self.head_spsw.in_parent_mtx.connect_deferred(self.neck_ctrl.out_world_mtx)
         self.head_spsw.data = head_spsw_data
         self.head_spsw.rotation = True
         self.add_module(self.head_spsw)
 
-        self.head_ctrl = control.Control(self.name.replace(extra=self.INDICES[-1]))
+        self.head_ctrl = control.Control(self.name(extra=self.INDICES[-1]))
         self.head_ctrl.orient_to_world = True
         self.head_ctrl.sampler = sampler[-1]
         self.head_ctrl.parent_node = self.control_node
@@ -91,14 +91,14 @@ class BipedNeck(builder.Builder):
 
         self.head_spsw.in_switch_int.connect_deferred(head_spsw_plug)
 
-        self.localize_joints = MatricesMult(self.name.replace(extra="local"), b_is_multi=False)
+        self.localize_joints = MatricesMult(self.name(extra="local"), b_is_multi=False)
         self.localize_joints.in_a_mtx.connect_deferred(
             self.in_parent, self.neck_ctrl.out_world_mtx, self.head_ctrl.out_world_mtx)
         self.localize_joints.in_b_mtx.connect_deferred(self.in_localize)
         self.add_module(self.localize_joints)
 
         # twist
-        self.twist = Piston(self.name.replace(extra="twist"))
+        self.twist = Piston(self.name(extra="twist"))
         self.twist.sample_count = 2
         self.twist.aim_axis = "y"
         self.twist.up_axis = "x"
@@ -109,14 +109,14 @@ class BipedNeck(builder.Builder):
         self.twist.input_a_up.connect_deferred(self.in_parent)
         self.add_module(self.twist)
 
-        self.head_blend = MatrixBlend(self.name.replace(extra="headBlend"))
+        self.head_blend = MatrixBlend(self.name(extra="headBlend"))
         self.head_blend.in_a.connect_deferred(self.twist.output_mtxs[self.twist.sample_count - 1])
         self.head_blend.in_b.connect_deferred(self.localize_joints.out_mtx[2])
         self.head_blend.in_blend_rotate.connect_deferred(follow_plug)
         self.head_blend.sampler = sampler[-1]
         self.add_module(self.head_blend)
 
-        self.ribbon = RibbonSkin(self.name.replace(extra="ribbon"), TransformUvSampler(twist_sampler))
+        self.ribbon = RibbonSkin(self.name(extra="ribbon"), TransformUvSampler(twist_sampler))
         self.ribbon.in_mtxs[0].connect_deferred(self.twist.output_mtxs[0])
         self.ribbon.in_mtxs[1].connect_deferred(self.head_blend.out)
         self.ribbon.parent_node = self.logic_node

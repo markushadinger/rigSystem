@@ -4,26 +4,29 @@ from src.lib import transform
 from src.lib.nodes import Plug, Node
 
 
-class MatrixSampler:
-    def __init__(self):
-        pass
-
+class Sampler:
     def sample(self) -> OpenMaya.MMatrix:
         return OpenMaya.MMatrix()
 
 
-class MatrixPlugSampler(MatrixSampler):
+class MatrixSampler(Sampler):
+    def __init__(self, matrix: OpenMaya.MMatrix):
+        self.matrix = matrix
+
+    def sample(self) -> OpenMaya.MMatrix:
+        return self.matrix
+
+
+class MatrixPlugSampler(Sampler):
     def __init__(self, plug: Plug):
-        super().__init__()
         self.plug = plug
 
     def sample(self) -> OpenMaya.MMatrix:
         return OpenMaya.MMatrix(self.plug.value)
 
 
-class TransformSampler(MatrixSampler):
+class TransformSampler(Sampler):
     def __init__(self, t: Node):
-        super().__init__()
         self.transform = t
 
     def sample(self) -> OpenMaya.MMatrix:

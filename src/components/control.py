@@ -12,11 +12,12 @@ from src.lib import tree
 from src.lib.math import matrix
 from src.lib.naming import Name
 from src.lib.nodes import Node, Plug
-from src.lib.sampler import MatrixSampler
+from src.lib.sampler import Sampler
 from src.rig.controls import control
 from src.rig.controls import shape
-from src.rig.module.deferred_plug import MATRIX, BOOL
-from src.rig.stack import Stack, ZERO
+from src.lib.constants import MATRIX, BOOL
+
+ZERO = "zero"
 
 
 class Control(Component):
@@ -34,17 +35,16 @@ class Control(Component):
         # ---- settings
         self.parent_node: Node | None = None
         self.attributes = constants.ATTR_TRF
-        self.sampler: MatrixSampler = MatrixSampler()
+        self.sampler: Sampler = Sampler()
         self.default_shape: shape.ShapeData | None = None
-        self.stack: Stack | None = None
         self.offset_system: OffsetSystem | None = None
         self.orient_to_world: bool = False
         self.match_output_to_sampler = False
 
         # ------- data
         self._custom_plugs: list[tuple] = []
-        self._control: Node = Node(self.name.replace(suffix=control.SUFFIX))
-        self._zero: Node = Node(self.name.replace(suffix=ZERO))
+        self._control: Node = Node(self.name(suffix=control.SUFFIX))
+        self._zero: Node = Node(self.name(suffix=ZERO))
 
         # pre data
         self._control.remove_attribute_deferred("v")
@@ -72,7 +72,7 @@ class Control(Component):
 
     def build(self):
 
-        build_control(self._control, self._zero, str(self.name))
+        build_control(self._control, self._zero, self.name)
 
         for ctrl_plug, out_plug in self._custom_plugs:
             out_plug.connect(ctrl_plug)
@@ -96,7 +96,7 @@ class Control(Component):
             bind = self.sampler.sample()
             offset = bind * current.inverse()
 
-            offset_mmlt = Node(self.name.replace(suffix="mmlt")).create("multMatrix")
+            offset_mmlt = Node(self.name(suffix="mmlt")).create("multMatrix")
             offset_mmlt.matrixIn[0].value = offset
             offset_mmlt.matrixIn[1].connect(self.control.worldMatrix[0])
             control_out_mtx = offset_mmlt.matrixSum
@@ -104,7 +104,7 @@ class Control(Component):
         add_shape(self.control, self.default_shape)
         connect_visibility_plug(self.control, self.in_visibility)
 
-        struct_mmlt = Node(self.name.replace(suffix="mmlt")).create("multMatrix")
+        struct_mmlt = Node(self.name(suffix="mmlt")).create("multMatrix")
         struct_mmlt.matrixIn[0].connect(self.control.worldMatrix[0])
         struct_mmlt.matrixIn[1].connect(self.zero.worldInverseMatrix[0])
 
@@ -115,7 +115,7 @@ class Control(Component):
 
 class FkControls(Component):
 
-    def __init__(self, name: Name, indices: Sequence[str], sampler: Sequence[MatrixSampler]):
+    def __init__(self, name: Name, indices: Sequence[str], sampler: Sequence[Sampler]):
         super().__init__(name)
 
         # -------- io
@@ -132,11 +132,11 @@ class FkControls(Component):
         self.default_shape: shape.ShapeData | None = None
 
         # -------- data
-        self.sampler: Sequence[MatrixSampler] = sampler
+        self.sampler: Sequence[Sampler] = sampler
         self.indices = indices
         self._custom_plugs: list[tuple] = []
-        self._controls: list[Node] = [Node(self.name.replace(index=i, suffix=control.SUFFIX)) for i in indices]
-        self._zeros: list[Node] = [Node(self.name.replace(index=i, suffix=ZERO)) for i in indices]
+        self._controls: list[Node] = [Node(self.name(index=i, suffix=control.SUFFIX)) for i in indices]
+        self._zeros: list[Node] = [Node(self.name(index=i, suffix=ZERO)) for i in indices]
 
     @property
     def controls(self):
@@ -166,7 +166,7 @@ class FkControls(Component):
         mtx_plug = self.in_parent_mtx
 
         for i, (ctrl, zero, match) in enumerate(zip(self._controls, self._zeros, self.sampler, strict=True)):
-            build_control(ctrl, zero, str(self.name))
+            build_control(ctrl, zero, self.name)
 
             if self.tip_has_shape or i < len(self._controls) - 1:
                 add_shape(ctrl, self.default_shape)

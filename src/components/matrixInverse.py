@@ -11,6 +11,6 @@ class MatrixInverse(Component):
         self.out_mtx = self.register_output("out", dt="matrix")
 
     def build(self):
-        inverse = Node(self.name.replace(suffix="minv")).create("inverseMatrix")
+        inverse = Node(self.name(suffix="minv")).create("inverseMatrix")
         inverse.inputMatrix.connect(self.in_mtx)
         self.out_mtx.connect(inverse.outputMatrix)

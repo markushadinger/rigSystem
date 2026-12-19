@@ -3,8 +3,8 @@ from maya.api import OpenMaya
 from src.components.component import Component
 from src.lib import naming
 from src.lib.nodes import Node, Plug
-from src.lib.sampler import MatrixSampler
-from src.rig.module.deferred_plug import MATRIX, INT8
+from src.lib.sampler import Sampler
+from src.lib.constants import MATRIX, INT8
 
 
 class SpaceSwitchData:
@@ -37,7 +37,7 @@ class SpaceSwitchData:
 
 class SpaceSwitch(Component):
 
-    def __init__(self, name: naming.Name, sample: MatrixSampler):
+    def __init__(self, name: naming.Name, sample: Sampler):
         super().__init__(name)
 
         # --- io
@@ -65,27 +65,27 @@ class SpaceSwitch(Component):
         super().build()
         matrix = self._sampler.sample()
 
-        choice = Node(self.name.replace(suffix="choice")).create("choice")
+        choice = Node(self.name(suffix="choice")).create("choice")
         choice.selector.connect(self.in_switch_int)
 
         for i, index in enumerate(self.data.target_names()):
             mtx_value = OpenMaya.MMatrix(self.in_target_mtxs[i].value)
-            mmlt = Node(self.name.replace(index=index, suffix="mmlt")).create("multMatrix")
+            mmlt = Node(self.name(index=index, suffix="mmlt")).create("multMatrix")
             mmlt.matrixIn[0].value = mtx_value.inverse()
             mmlt.matrixIn[1].connect(self.in_target_mtxs[i])
             choice.input[i].connect(mmlt.matrixSum)
 
         mtx_value = OpenMaya.MMatrix(self.in_parent_mtx.value)
-        root_mmlt = Node(self.name.replace(index="root", suffix="mmlt")).create("multMatrix")
+        root_mmlt = Node(self.name(index="root", suffix="mmlt")).create("multMatrix")
         root_mmlt.matrixIn[0].value = matrix
         root_mmlt.matrixIn[1].value = mtx_value.inverse()
         root_mmlt.matrixIn[2].connect(self.in_parent_mtx)
 
-        parent_mmlt = Node(self.name.replace(suffix="mmlt")).create("multMatrix")
+        parent_mmlt = Node(self.name(suffix="mmlt")).create("multMatrix")
         parent_mmlt.matrixIn[0].value = matrix
         parent_mmlt.matrixIn[1].connect(choice.output)
 
-        blend_mtx = Node(self.name.replace(suffix="blend")).create("blendMatrix")
+        blend_mtx = Node(self.name(suffix="blend")).create("blendMatrix")
         blend_mtx.inputMatrix.connect(root_mmlt.matrixSum)
         blend_mtx.target[0].targetMatrix.connect(parent_mmlt.matrixSum)
         blend_mtx.target[0].rotateWeight.value = self.rotation

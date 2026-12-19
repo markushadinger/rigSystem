@@ -1,6 +1,7 @@
 import logging
-from pathlib import Path
 import os
+from pathlib import Path
+
 import numpy
 
 from src.lib.deformer.skinCluster.core import SkinData

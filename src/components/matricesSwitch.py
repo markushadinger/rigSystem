@@ -1,7 +1,7 @@
 from src.components.component import Component
 from src.lib import naming
 from src.lib.nodes import Node
-from src.rig.module.deferred_plug import MATRIX, FLOAT
+from src.lib.constants import MATRIX, FLOAT
 
 
 class MatricesSwitch(Component):
@@ -21,7 +21,7 @@ class MatricesSwitch(Component):
         all_indices = a_indices & b_indices
 
         for index in all_indices:
-            choice_node = Node(self.name.replace(suffix="choice", index=index)).create("choice")
+            choice_node = Node(self.name(suffix="choice", index=index)).create("choice")
             choice_node.selector.connect(self.in_switch_bool)
 
             choice_node.input[0].connect(self.in_a_mtxs[index])

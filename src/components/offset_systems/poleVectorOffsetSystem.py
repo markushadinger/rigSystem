@@ -1,7 +1,7 @@
 from src.lib import transform
 from src.lib.math import matrix
 from src.lib.nodes import Node
-from src.lib.sampler import MatrixSampler
+from src.lib.sampler import Sampler
 from src.rig.snippets import ik
 
 
@@ -11,9 +11,9 @@ class PoleVectorOffsetSystem:
             self,
             zero: Node,
             control: Node,
-            start: MatrixSampler,
-            end: MatrixSampler,
-            pole: MatrixSampler,
+            start: Sampler,
+            end: Sampler,
+            pole: Sampler,
             distance: float,
             t_pose_match_axis: str | None = None
     ):

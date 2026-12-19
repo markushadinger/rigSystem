@@ -14,7 +14,7 @@ class Group(Component):
         self._deferred_nodes: list[Node] = []
 
     def add_sub_node(self, suffix: str):
-        sub_node = Node(self.name.replace(suffix=suffix))
+        sub_node = Node(self.name(suffix=suffix))
         self._deferred_nodes.append(sub_node)
         return sub_node
 

@@ -7,7 +7,7 @@ from src.components.matricesMult import MatricesMult
 from src.components.ribbon import Ribbon, TransformUvSampler
 from src.lib.naming import Name
 from src.lib.nodes import Node
-from src.lib.sampler import MatrixSampler
+from src.lib.sampler import Sampler
 from src.rig.controls import shape
 
 
@@ -18,8 +18,8 @@ class BipedSpine(builder.Builder):
             name: Name,
             spine_indices: Sequence[str],
             hip_indices: Sequence[str],
-            spine_sampler: Sequence[MatrixSampler],
-            hip_sampler: Sequence[MatrixSampler],
+            spine_sampler: Sequence[Sampler],
+            hip_sampler: Sequence[Sampler],
     ):
         super().__init__(name)
 
@@ -46,14 +46,14 @@ class BipedSpine(builder.Builder):
         self.color = shape.SIDE_COLOR[self.name.side]
         self.ik_shape = shape.ShapeData(points=shape.scale(shape.CUBE, 5), color=self.color, degree=1)
 
-        self.spine_fk = FkControls(self.name.replace(extra="spine"), spine_indices, spine_sampler)
+        self.spine_fk = FkControls(self.name(extra="spine"), spine_indices, spine_sampler)
         self.spine_fk.parent_node = self.control_node
         self.spine_fk.default_shape = self.spine_shape
         self.spine_fk.tip_has_shape = False
         self.spine_fk.in_parent_mtx.connect_deferred(self.in_parent)
         self.add_module(self.spine_fk)
 
-        self.hip_fk = FkControls(self.name.replace(extra="hip"), hip_indices, hip_sampler)
+        self.hip_fk = FkControls(self.name(extra="hip"), hip_indices, hip_sampler)
         self.hip_fk.parent_node = self.control_node
         self.hip_fk.default_shape = self.hip_shape
         self.hip_fk.tip_has_shape = False
@@ -67,13 +67,13 @@ class BipedSpine(builder.Builder):
         for i, _ in enumerate(spine_indices[1:], start=1):
             fk_plugs.append(self.spine_fk.out_world_mtx[i])
 
-        self.localize_joints = MatricesMult(self.name.replace(extra="local"), b_is_multi=False)
+        self.localize_joints = MatricesMult(self.name(extra="local"), b_is_multi=False)
         self.localize_joints.in_a_mtx.connect_deferred(*fk_plugs)
         self.localize_joints.in_b_mtx.connect_deferred(self.in_localize)
         self.add_module(self.localize_joints)
 
         uv_sampler = TransformUvSampler([*hip_sampler, *spine_sampler])
-        self.ribbon = Ribbon(self.name.replace(extra="ribbon"), uv_sampler)
+        self.ribbon = Ribbon(self.name(extra="ribbon"), uv_sampler)
         self.ribbon.in_mtxs.connect_deferred(self.localize_joints.out_mtx)
         self.ribbon.flip_indices = list(range(len(hip_indices)))
         self.ribbon.degree = 2

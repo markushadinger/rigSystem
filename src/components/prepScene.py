@@ -10,4 +10,3 @@ class PrepSceneComponent(Component):
 
     def prepare(self):      
         cmds.file(new=True, force=True)
-        # self.context.rig_root_node = Node(cmds.createNode("transform", name=f"rig"))

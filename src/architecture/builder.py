@@ -1,5 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import as_completed
 from typing import Protocol, runtime_checkable
 
 from src.architecture.signal import Signal
@@ -58,9 +56,9 @@ class Builder:
         self.signal_stage_started.emit(stage)
 
         for module in modules:
-            self.signal_module_started.emit(stage, str(module.name))
+            self.signal_module_started.emit(stage, module.name)
             self.run_stage_function(module, stage)
-            self.signal_module_ended.emit(stage, str(module.name))
+            self.signal_module_ended.emit(stage, module.name)
 
         self.signal_stage_ended.emit(stage)
 

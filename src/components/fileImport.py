@@ -7,7 +7,7 @@ from src.lib import tree
 from src.lib import version
 from src.lib.naming import Name
 from src.lib.nodes import Node
-from src.rig.module.deferred_plug import DeferredPlug, MATRIX
+from src.lib.constants import MATRIX
 
 
 class MayaFileImport(Component):
@@ -34,13 +34,16 @@ class MayaFileImport(Component):
 
 
 class ModelFileImport(MayaFileImport):
-    in_parent_mtx = DeferredPlug("parent_mtx", "input", MATRIX)
 
     def __init__(self, name: Name, path: Path):
         super().__init__(name, path)
+        self.in_parent_mtx = self.register_input("in_parent_mtx", **MATRIX)
         self.meshes = []
 
     def load_files(self):
         super().load_files()
         imported_shapes = [node for node in self.imported_nodes if node.type == "mesh"]
         self.meshes.extend([tree.get_parent(shape) for shape in imported_shapes])
+
+        for root in self.root_nodes:
+            root.offsetParentMatrix.connect(self.in_parent_mtx)

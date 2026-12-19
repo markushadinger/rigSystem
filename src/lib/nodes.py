@@ -1,9 +1,8 @@
-from typing import Iterable, Callable, Any
+from typing import Callable, Any
 
 from maya import cmds
 from maya.api import OpenMaya
 
-from src.lib.logger import logger
 from src.lib.math import matrix
 from src.lib.naming import Name
 
@@ -204,7 +203,7 @@ class Node(str):
         :param kwargs: Additional keyword arguments to pass to the generator function
         :return: The generated node as a Node instance
         """
-        kwargs["name"] = str(name)
+        kwargs["name"] = name
         return cls(generator(**kwargs))
 
     def add_attribute(self, name: str, **kwargs) -> Plug:

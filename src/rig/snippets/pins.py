@@ -31,7 +31,7 @@ class UvPinBuilder:
         self.name: Name = name
         self.surface_shape: Node | None = None
 
-        self._out_pin: Node = Node(self.name.replace(suffix="pin"))
+        self._out_pin: Node = Node(self.name(suffix="pin"))
 
     @property
     def out_pin(self) -> Node:

@@ -13,7 +13,7 @@ OFFSET_MLT_INDEX = 9
 
 
 def build(name: naming.Name) -> Node:
-    control = Node(name.replace(suffix=SUFFIX)).create("transform")
+    control = Node(name(suffix=SUFFIX)).create("transform")
     tags.add_tag(control, CONTROL_TAG)
     tags.add_component_tag(control, name.component_name)
     # cmds.controller(control)

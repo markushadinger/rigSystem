@@ -15,13 +15,13 @@ class Context:
         return self.project_path / self.asset_type / self.asset_name
 
     def component_path(self, module_name: str | Name) -> Path:
-        return self.asset_path() / "modules" / str(module_name)
+        return self.asset_path() / "modules" / module_name
 
     def shapes_path(self, module_name: str | Name) -> Path:
-        return self.component_path(str(module_name)) / "shapes"
+        return self.component_path(module_name) / "shapes"
 
     def shapes_file_path(self, module_name: str | Name) -> Path:
-        return self.shapes_path(str(module_name)) / "controls.json"
+        return self.shapes_path(module_name) / "controls.json"
 
     def data_path(self) -> Path:
         return self.asset_path() / "data"

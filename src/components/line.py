@@ -4,7 +4,7 @@ from src.components.component import Component
 from src.lib import tree
 from src.lib.naming import Name
 from src.lib.nodes import Node
-from src.rig.module.deferred_plug import MATRIX, BOOL
+from src.lib.constants import MATRIX, BOOL
 
 
 class Line(Component):
@@ -23,7 +23,7 @@ class Line(Component):
         self.template: bool = True
 
     def build(self):
-        curve = Node.generate(cmds.curve, name=str(self.name.replace(suffix="crv")), point=[(0, 0, 0)] * 2, degree=1)
+        curve = Node.generate(cmds.curve, name=self.name(suffix="crv"), point=[(0, 0, 0)] * 2, degree=1)
         shape = Node(cmds.listRelatives(curve, shapes=True, children=True)[0])
         shape.template.value = self.template
 
@@ -32,10 +32,10 @@ class Line(Component):
 
         curve.visibility.connect(self.in_visibility)
 
-        start_pnt = Node(self.name.replace(index="start", suffix="tmtx")).create("translationFromMatrix")
+        start_pnt = Node(self.name(index="start", suffix="tmtx")).create("translationFromMatrix")
         start_pnt.input.connect(self.in_a_mtx)
 
-        end_pnt = Node(self.name.replace(index="end", suffix="tmtx")).create("translationFromMatrix")
+        end_pnt = Node(self.name(index="end", suffix="tmtx")).create("translationFromMatrix")
         end_pnt.input.connect(self.in_b_mtx)
 
         shape.controlPoints[0].connect(start_pnt.output)

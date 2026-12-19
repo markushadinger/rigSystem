@@ -2,7 +2,7 @@ from src.components.component import Component
 from src.lib import naming
 from src.lib.naming import Name
 from src.lib.nodes import Node
-from src.rig.module.deferred_plug import FLOAT
+from src.lib.constants import FLOAT
 
 
 class OneMinus(Component):
@@ -13,7 +13,7 @@ class OneMinus(Component):
         self.out_flt = self.register_output("input", **FLOAT)
 
     def build(self):
-        invert = Node(self.name.replace(suffix="sub")).create("floatMath")
+        invert = Node(self.name(suffix="sub")).create("floatMath")
         invert.floatA.value = 1
         invert.floatB.connect(self.in_flt)
         invert.operation.value = 1  # sub
@@ -31,7 +31,7 @@ class BatchMath(Component):
         self.out_flt = self.register_output("input", **FLOAT)
 
     def build(self):
-        sum_node = Node(self.name.replace(suffix=self.node_suffix)).create(self.node_name)
+        sum_node = Node(self.name(suffix=self.node_suffix)).create(self.node_name)
         sum_node.input.connect(self.in_flt)
         self.out_flt.connect(sum_node.output)
 

@@ -50,13 +50,13 @@ def build_pole_ik(
         end_mtx = MMatrix(chain[-1].worldMatrix[0].value)
         offset_mtx = end_mtx * driver_mtx.inverse()
 
-        mlt_node = Node(str(name.replace(suffix="mmlt", extra=f"{name.extra}_offset"))).create("multMatrix")
+        mlt_node = Node(name(suffix="mmlt", extra=f"{name.extra}_offset")).create("multMatrix")
         mlt_node.matrixIn[0].value = offset_mtx
         mlt_node.matrixIn[1].connect(driver_plug)
         driver_plug = mlt_node.matrixSum
 
     ik_handle, _ = cmds.ikHandle(
-        name=str(name.replace(suffix="ikh")),
+        name=name(suffix="ikh"),
         startJoint=chain[0],
         endEffector=chain[-1],
         solver="ikRPsolver"
@@ -65,7 +65,7 @@ def build_pole_ik(
     ik_handle.offsetParentMatrix.connect(driver_plug)
     cmds.xform(ik_handle, worldSpace=True, matrix=chain[-1].worldMatrix[0].value)
 
-    pole_const = Node(str(name.replace(suffix="pvc"))).create("poleVectorConstraint")
+    pole_const = Node(name(suffix="pvc")).create("poleVectorConstraint")
     pole_const.target[0].targetParentMatrix.connect(pole_plug)
     pole_const.pivotSpace.connect(chain[0].parentMatrix[0])
     pole_const.constraintRotatePivot.connect(chain[0].t)

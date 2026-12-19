@@ -1,10 +1,6 @@
 from src.lib.naming import Name
 from src.lib.nodes import Node, Plug
 from src.rig.context import Context
-from src.rig.module import structure
-from src.rig.module.deferred_plug import DeferredPlug
-from src.rig.module.deferred_plug import PLUG_INSTANCES
-from src.rig.module.deferred_plug import init_deferred_plugs
 
 ROOT = "root"
 LOGIC = "logic"
@@ -14,17 +10,14 @@ CONTROL = "controls"
 class Component:
 
     def __init__(self, name: Name):
-        init_deferred_plugs(self)
         self.name: Name = name
         self.structure: dict[str, Node] = {}
-        self._input: Node = Node(str(self.name.replace(suffix="input")))
-        self._output: Node = Node(str(self.name.replace(suffix="output")))
+        self._input: Node = Node(self.name(suffix="input"))
+        self._output: Node = Node(self.name(suffix="output"))
         self._input_plugs: list[tuple[Plug, dict]] = list()
         self._output_plugs: list[tuple[Plug, dict]] = list()
 
         self.context: Context | None = None
-        # self.structure: structure.ModuleStructure = structure.ModuleStructure()
-        self.external_structure: structure.ModuleStructure | None = None
 
     def register_input(self, name, **settings) -> Plug:
         plug = Plug(self._input, name)
@@ -51,10 +44,6 @@ class Component:
         self._input.resolve_deferred()
         self._output.resolve_deferred()
 
-    def add_deferred_plug(self, plug: DeferredPlug) -> DeferredPlug:
-        getattr(self, PLUG_INSTANCES)[plug.name] = plug
-        return plug
-
     def build(self):
         # clean up hooks before using them
 
@@ -69,5 +58,3 @@ class Component:
 
                 for i in other_plug.connected_indices():
                     this_plug[i].connect(other_plug[i])
-
-

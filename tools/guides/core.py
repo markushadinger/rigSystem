@@ -1,59 +1,42 @@
-from maya import cmds
-from maya.api.OpenMaya import MMatrix, MPoint
-
-from src.architecture.builder import Builder
-from src.lib import guide
 from src.lib import transform
 from src.lib import tree
+from src.lib.math import matrix
+from src.lib.math import vector
 from src.lib.naming import Name
 from src.lib.nodes import Node
-from src.rig.context import Context
-from src.rig.data_manager import JsonDataManager
 
 
-def export_guides_for_component(component_name: str, context: Context):
-    guide_data_manager = JsonDataManager(context.guide_file_path(component_name))
-    guide_data = guide.get_guide_data_for_component(component_name)
-    guide_data_manager.set(guide_data)
-    guide_data_manager.save()
+def make_chain_planar(joints: list[str], aim_axis: str = "x", up_axis: str = "y"):
+    """
+    Projects a joint chain onto the plane through its first, second and last joint,
+    and orients every joint to aim at the next one.
+    :param joints: joints of the chain, in order
+    :param aim_axis: local axis pointing down the chain, e.g. "x" or "-x"
+    :param up_axis: local axis pointing away from the bend, inside the plane, e.g. "y" or "-z"
+    """
+    if len(joints) < 3:
+        raise ValueError(f"make_chain_planar needs at least 3 joints, got {len(joints)}.")
 
+    points = [transform.get_position(j) for j in joints]
 
-def export_guides_for_asset(builder: Builder):
-    for module in builder.modules:
-        export_guides_for_component(module.name.component_name, builder.context)
+    if ((points[-1] - points[0]) ^ (points[1] - points[0])).length() < 1e-6:
+        raise ValueError(
+            f"Cannot make chain planar: {joints[0]}, {joints[1]} and {joints[-1]} are in a straight line."
+        )
 
+    normal = vector.get_normal_from_triangle(points[0], points[1], points[-1])
 
-def make_chain_planar(joints: list[str]):
-    points = [MPoint(cmds.xform(j, query=True, worldSpace=True, translation=True)) for j in joints]
-    aim = (points[-1] - points[0]).normal()
-    up = -(points[1] - (points[0] + ((points[1] - points[0]) * aim) * aim)).normal()
-    side = (aim ^ up).normal()
-    global_mtx = MMatrix([
-        aim.x, aim.y, aim.z, 0,
-        up.x, up.y, up.z, 0,
-        side.x, side.y, side.z, 0,
-        points[0].x, points[0].y, points[0].z, 1
-    ])
+    # project points onto the plane
+    planar = [p - normal * ((p - points[0]) * normal) for p in points]
 
-    local_pnts = []
-    local_side = (side * global_mtx.inverse()).normal()
+    aims = [(p1 - p0).normal() for p0, p1 in zip(planar, planar[1:])]
+    aims.append(aims[-1])
 
-    for i, _ in enumerate(points):
-        p = points[i] * global_mtx.inverse()
-        p.z = 0
-        local_pnts.append(p)
-
-    local_aims = [(p1 - p0).normal() for p1, p0 in zip(local_pnts[1:], local_pnts)]
-    local_aims.append(local_aims[-1])
-
-    for i, jnt in enumerate(joints):
-        local_aim = local_aims[i]
-        local_up = (local_side ^ aim).normal()
-        local_mtx = MMatrix([*list(local_aim), 0, *list(local_up), 0, *list(local_side), 0, *list(local_pnts[i])])
-        jnt_mtx = local_mtx * global_mtx
-
-        cmds.xform(jnt, worldSpace=True, matrix=jnt_mtx)
-        cmds.xform(jnt, worldSpace=True, scale=(1, 1, 1))
+    for jnt, position, aim in zip(joints, planar, aims):
+        up = aim ^ normal  # in-plane, pointing away from the bend
+        mtx = matrix.get_matrix_from_aim_up_pos(aim, up, position, up_axis=up_axis, aim_axis=aim_axis)
+        transform.set_matrix(jnt, mtx)
+        transform.reset_scale(jnt)
 
 
 def assign_guide_to_skeleton(skeleton_nodes: list[Node]):
@@ -83,7 +66,6 @@ def assign_guide_to_skeleton(skeleton_nodes: list[Node]):
         transform.set_matrix(guide_node, matrices[node])
         node_to_guide[node] = guide_node
 
-
     # constrain nodes
     for node, guide_node in node_to_guide.items():
         parent = tree.get_parent(node)
@@ -107,5 +89,3 @@ def assign_guide_to_skeleton(skeleton_nodes: list[Node]):
         for plug in output_plugs:
             pre_bind_plug = plug.node.bindPreMatrix[plug.get_index()]
             pre_bind_plug.connect(guide_node.worldInverseMatrix[0])
-
-

@@ -8,7 +8,7 @@ from src.lib import naming
 from src.lib import tree
 from src.lib.math import matrix
 from src.lib.nodes import Node
-from src.lib.sampler import MatrixSampler
+from src.lib.sampler import Sampler
 from src.rig.snippets import pins
 from src.rig.snippets import surface
 
@@ -22,7 +22,7 @@ class UvSampler(Protocol):
 
 
 class TransformUvSampler:
-    def __init__(self, sampler: Sequence[MatrixSampler]):
+    def __init__(self, sampler: Sequence[Sampler]):
         self.sampler = sampler
 
     def sample(self, ribbon: Node) -> list[UV]:
@@ -124,7 +124,7 @@ class Ribbon(Component):
         :return:
         """
         surface_builder = surface.MatrixRibbonBuilder()
-        surface_builder.surface_name = self.name.replace(suffix="surf")
+        surface_builder.surface_name = self.name(suffix="surf")
         surface_builder.in_matrix_plugs = matrix_plugs
         surface_builder.degree = self.degree
         surface_builder.flip_indices = self.flip_indices
@@ -144,7 +144,7 @@ class RibbonSkin(Ribbon):
         points = surface.get_points(matrix_values, 1, self.flip_indices)
 
         transform, shape = surface.build_nurbs_surface(
-            name=self.name.replace(suffix="surf"),
+            name=self.name(suffix="surf"),
             knot_u_count=len(matrix_values),
             degree=min(self.degree, len(matrix_plugs) - 1)
         )
@@ -169,7 +169,7 @@ class RibbonSkin(Ribbon):
 
         joints = []
         for i, plug in enumerate(matrix_plugs):
-            jnt = Node(self.name.replace(index=i, suffix="jnt")).create("joint")
+            jnt = Node(self.name(index=i, suffix="jnt")).create("joint")
             jnt.offsetParentMatrix.connect(plug)
             joints.append(jnt)
 
