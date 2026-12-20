@@ -6,10 +6,11 @@ from src.components.aim import Aim
 from src.components.control import Control
 from src.components.group import Group
 from src.components.matricesMult import OffsetMatrixMult, MatrixMult
+from src.components.offset_systems.tPoseOffset import IkStraightOffset, MatchOrientationOffset
 from src.lib import constants
 from src.lib.naming import Name
 from src.lib.nodes import Node
-from src.lib.sampler import Sampler
+from src.lib.sampler import Sampler, MatrixPlugSampler
 from src.rig.controls import shape
 from src.lib.constants import MATRIX
 
@@ -21,7 +22,7 @@ class BipedHand(builder.Builder):
 
         self.color = shape.SIDE_COLOR[self.name.side]
         self.shape = shape.ShapeData(
-            points=shape.translate(shape.rotate(shape.scale(shape.TRIANGLE, 0.75), (0, 180, 90)), (0, 0, 2.5)),
+            points=shape.translate(shape.rotate(shape.scale(shape.TRIANGLE, 0.75), (90, 90, 0)), (0, 2.5, 0)),
             color=self.color,
             degree=1
         )
@@ -44,6 +45,12 @@ class BipedHand(builder.Builder):
             control.sampler = s[-1]
             control.default_shape = self.shape
             control.remove_attribute(*constants.ATTR_R, *constants.ATTR_S)
+            control.offset_system = MatchOrientationOffset(
+                sampler=s[-1],
+                orientation_sampler=s[0],
+                control=control.control,
+                zero=control.zero
+            )
             self.add_module(control)
 
             offset_parent = OffsetMatrixMult(self.name(index=key, extra="offset"), s[0])
@@ -74,4 +81,3 @@ class BipedHand(builder.Builder):
     @parent_node.setter
     def parent_node(self, node: Node) -> None:
         self.group.parent = node
-

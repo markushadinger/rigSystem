@@ -92,14 +92,14 @@ class BipedArm(builder.Builder):
         self.ik_vis.in_flt[1].connect_deferred(self.show_ik)
         self.add_module(self.ik_vis)
 
-        # --- normalized_input
-        self.mmlt = OffsetMatrixMult(self.name(extra="offsetParent"), sampler[0])
-        self.mmlt.in_mtx.connect_deferred(self.in_parent)
-        self.add_module(self.mmlt)
+        # # --- normalized_input
+        # self.mmlt = OffsetMatrixMult(self.name(extra="offsetParent"), sampler[0])
+        # self.mmlt.in_mtx.connect_deferred(self.in_parent)
+        # self.add_module(self.mmlt)
 
         # ------- fk
         self.fk_spsw = SpaceSwitch(self.name(extra="fkSpSw"), sampler[0])
-        self.fk_spsw.in_parent_mtx.connect_deferred(self.mmlt.out_mtx)
+        self.fk_spsw.in_parent_mtx.connect_deferred(self.in_parent)
         self.fk_spsw.data = fk_space_switch_data
         self.fk_spsw.rotation = True
         self.add_module(self.fk_spsw)
@@ -122,7 +122,7 @@ class BipedArm(builder.Builder):
 
         # ---------- ik
         self.ik_spsw = SpaceSwitch(self.name(extra="ikSpSw"), sampler[-1])
-        self.ik_spsw.in_parent_mtx.connect_deferred(self.mmlt.out_mtx)
+        self.ik_spsw.in_parent_mtx.connect_deferred(self.in_parent)
         self.ik_spsw.data = fk_space_switch_data
         self.ik_spsw.rotation = True
         self.ik_spsw.translation = True
@@ -135,8 +135,6 @@ class BipedArm(builder.Builder):
         self.ik_handle.in_visibility.connect_deferred(self.ik_vis.out_flt)
         self.ik_handle.parent_node = self.control_node
         self.ik_handle.default_shape = self.ik_shape
-        # self.ik_handle.match_output_to_sampler = True
-        # attributes
         self.ik_spsw_attr = self.ik_handle.add_attribute(**fk_space_switch_data.attribute_kwargs())
         self.ik_handle.add_seperator("Stretch")
         self.upper_stretch = self.ik_handle.add_attribute("upperStretch", at="float", k=True, dv=1, min=0.01)
@@ -166,7 +164,7 @@ class BipedArm(builder.Builder):
         pole_spsw_data.targets = [("wrist", self.ik_handle_offset.out_mtx), *fk_space_switch_data.targets]
 
         self.pole_spsw = SpaceSwitch(self.name(extra="poleSpSw"), sampler[1])
-        self.pole_spsw.in_parent_mtx.connect_deferred(self.mmlt.out_mtx)
+        self.pole_spsw.in_parent_mtx.connect_deferred(self.in_parent)
         self.pole_spsw.data = pole_spsw_data
         self.pole_spsw.rotation = True
         self.pole_spsw.translation = True
@@ -198,7 +196,7 @@ class BipedArm(builder.Builder):
         self.pole_spsw.in_switch_int.connect_deferred(self.pole_spsw_attr)
 
         ik_stretch = ik.Stretch(self.name(extra="ikStretch"), sampler)
-        ik_stretch.in_start_mtx.connect_deferred(self.mmlt.out_mtx)
+        ik_stretch.in_start_mtx.connect_deferred(self.in_parent)
         ik_stretch.in_inv_scale_mtx.connect_deferred(self.in_localize)
         ik_stretch.in_end_mtx.connect_deferred(self.ik_handle_offset.out_mtx)
         ik_stretch.in_custom_stretch[0].connect_deferred(self.upper_stretch)
@@ -210,7 +208,7 @@ class BipedArm(builder.Builder):
         self.ik.in_pole_mtx.connect_deferred(self.ik_pole.out_world_mtx)
         self.ik.in_stretch_flt.connect_deferred(ik_stretch.out_length_flts)
         self.ik.in_driver_mtx.connect_deferred(self.ik_handle_offset.out_mtx)
-        self.ik.in_parent_mtx.connect_deferred(self.mmlt.out_mtx)
+        self.ik.in_parent_mtx.connect_deferred(self.in_parent)
         self.ik.parent_node = self.logic_node
         self.add_module(self.ik)
 
@@ -238,17 +236,17 @@ class BipedArm(builder.Builder):
         self.add_module(self.localize_joints)
 
         self.localize_parent = MatricesMult(self.name(extra="localParent"), a_is_multi=False)
-        self.localize_parent.in_a_mtx.connect_deferred(self.mmlt.out_mtx)
+        self.localize_parent.in_a_mtx.connect_deferred(self.in_parent)
         self.localize_parent.in_b_mtx.connect_deferred(self.in_localize)
         self.add_module(self.localize_parent)
 
         # --------- twist
-        upper_twist = Piston(self.name(extra="upperTwist"))
+        upper_twist = Piston(self.name(extra="upperTwist"), sampler[0], sampler[1])
         upper_twist.input_a.connect_deferred(self.localize_parent.out_mtx)
         upper_twist.input_b.connect_deferred(self.localize_joints.out_mtx[1])
         self.upper_twist = self.add_module(upper_twist)
 
-        lower_twist = Piston(self.name(extra="lowerTwist"))
+        lower_twist = Piston(self.name(extra="lowerTwist"), sampler[1], sampler[2])
         lower_twist.input_a.connect_deferred(self.localize_joints.out_mtx[1])
         lower_twist.input_b.connect_deferred(self.localize_joints.out_mtx[2])
         self.lower_twist = self.add_module(lower_twist)

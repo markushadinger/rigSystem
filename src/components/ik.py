@@ -31,7 +31,6 @@ class IK(Component):
         self.parent_node: Node | None = None
 
         self.pole_vector_distance = 10.0
-        self.pole_index: str | None = None
         self._additions = []
 
         # --- data
@@ -46,7 +45,6 @@ class IK(Component):
         self._joints = joint.create_chain(
             matrices=matrices,
             name=self.name(suffix="jnt"),
-            skin_joint=False
         )
         self._joints[0].offsetParentMatrix.connect(self.in_parent_mtx)
         transform.set_matrix(self._joints[0], matrices[0])

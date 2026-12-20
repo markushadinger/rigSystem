@@ -112,6 +112,18 @@ class Control(Component):
         self.out_struct_mtx.connect(struct_mmlt.matrixSum)
         self.out_world_mtx.connect(control_out_mtx)
 
+    def tpose(self):
+
+        mtx = self.sampler.sample()
+        if self.orient_to_world:
+            transform.reset_matrix(self._zero)
+            transform.set_position(self._zero, matrix.get_point(mtx))
+
+        if self.offset_system:
+            self.offset_system.build()
+
+        transform.reset_matrix(self.control, world_space=False)
+
 
 class FkControls(Component):
 
@@ -188,6 +200,14 @@ class FkControls(Component):
 
         if self.offset_system:
             self.offset_system.build()
+
+    def tpose(self):
+
+        if self.offset_system:
+            self.offset_system.build()
+
+        for c in self.controls:
+            transform.reset_matrix(c, world_space=False)
 
 
 def build_control(ctrl: Node, zero: Node, component_name: str):

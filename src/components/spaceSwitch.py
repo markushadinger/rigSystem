@@ -55,6 +55,16 @@ class SpaceSwitch(Component):
         # ---- data
         self._sampler = sample
 
+        # ---- nodes
+        self._choice = Node(self.name(suffix="choice"))
+        self._root_mmlt = Node(self.name(index="outNorm", suffix="mmlt"))
+        self._parent_mmlt = Node(self.name(suffix="mmlt"))
+        self._blend = Node(self.name(suffix="blend"))
+
+    def _target_mmlts(self) -> list[Node]:
+        # targets are set after __init__, so the nodes are derived from the current data
+        return [Node(self.name(index=f"target{n.title()}", suffix="mmlt")) for n in self.data.target_names()]
+
     def connect(self):
         for i, (_, plug) in enumerate(self.data.targets):
             self.in_target_mtxs[i].connect_deferred(plug)
@@ -62,34 +72,50 @@ class SpaceSwitch(Component):
         super().connect()
 
     def build(self):
+        """
+        Creates and connects the network once. Pose dependent offsets are set by update_offsets.
+        """
         super().build()
+
+        self._choice.create("choice")
+        self._choice.selector.connect(self.in_switch_int)
+
+        for i, mmlt in enumerate(self._target_mmlts()):
+            mmlt.create("multMatrix")
+            mmlt.matrixIn[1].connect(self.in_target_mtxs[i])
+            self._choice.input[i].connect(mmlt.matrixSum)
+
+        self._root_mmlt.create("multMatrix")
+        self._root_mmlt.matrixIn[2].connect(self.in_parent_mtx)
+
+        self._parent_mmlt.create("multMatrix")
+        self._parent_mmlt.matrixIn[1].connect(self._choice.output)
+
+        self._blend.create("blendMatrix")
+        self._blend.inputMatrix.connect(self._root_mmlt.matrixSum)
+        self._blend.target[0].targetMatrix.connect(self._parent_mmlt.matrixSum)
+        self._blend.target[0].rotateWeight.value = self.rotation
+        self._blend.target[0].translateWeight.value = self.translation
+        self._blend.target[0].scaleWeight.value = self.scale
+
+        self.out_mtx.connect(self._blend.outputMatrix)
+
+        self.update_offsets()
+
+    def tpose(self):
+        self.update_offsets()
+
+    def update_offsets(self):
+        """
+        Stores the current pose as the rest offset: the inverse of every target and of the parent,
+        and the sampled matrix. Run after build and whenever the rest pose changes.
+        """
         matrix = self._sampler.sample()
 
-        choice = Node(self.name(suffix="choice")).create("choice")
-        choice.selector.connect(self.in_switch_int)
+        for i, mmlt in enumerate(self._target_mmlts()):
+            mmlt.matrixIn[0].value = OpenMaya.MMatrix(self.in_target_mtxs[i].value).inverse()
 
-        for i, index in enumerate(self.data.target_names()):
-            mtx_value = OpenMaya.MMatrix(self.in_target_mtxs[i].value)
-            mmlt = Node(self.name(index=index, suffix="mmlt")).create("multMatrix")
-            mmlt.matrixIn[0].value = mtx_value.inverse()
-            mmlt.matrixIn[1].connect(self.in_target_mtxs[i])
-            choice.input[i].connect(mmlt.matrixSum)
+        self._root_mmlt.matrixIn[0].value = matrix
+        self._root_mmlt.matrixIn[1].value = OpenMaya.MMatrix(self.in_parent_mtx.value).inverse()
 
-        mtx_value = OpenMaya.MMatrix(self.in_parent_mtx.value)
-        root_mmlt = Node(self.name(index="root", suffix="mmlt")).create("multMatrix")
-        root_mmlt.matrixIn[0].value = matrix
-        root_mmlt.matrixIn[1].value = mtx_value.inverse()
-        root_mmlt.matrixIn[2].connect(self.in_parent_mtx)
-
-        parent_mmlt = Node(self.name(suffix="mmlt")).create("multMatrix")
-        parent_mmlt.matrixIn[0].value = matrix
-        parent_mmlt.matrixIn[1].connect(choice.output)
-
-        blend_mtx = Node(self.name(suffix="blend")).create("blendMatrix")
-        blend_mtx.inputMatrix.connect(root_mmlt.matrixSum)
-        blend_mtx.target[0].targetMatrix.connect(parent_mmlt.matrixSum)
-        blend_mtx.target[0].rotateWeight.value = self.rotation
-        blend_mtx.target[0].translateWeight.value = self.translation
-        blend_mtx.target[0].scaleWeight.value = self.scale
-
-        self.out_mtx.connect(blend_mtx.outputMatrix)
+        self._parent_mmlt.matrixIn[0].value = matrix

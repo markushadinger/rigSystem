@@ -43,25 +43,3 @@ class JsonDataManager:
     @property
     def data(self) -> dict:
         return self._data
-
-
-class GuideDataManager(JsonDataManager):
-    def __init__(self, component: Name, default):
-        super().__init__(default)
-        self.name = component
-        self._indices: list[str] | None = None
-        self._matrices: list[OpenMaya.MMatrix] | None = None
-
-    @property
-    def indices(self):
-        return self._indices
-
-    @indices.setter
-    def indices(self, value: list[str]):
-        self._indices = [self.name(index=i, extra="") for i in value]
-
-    @property
-    def matrices(self) -> list[OpenMaya.MMatrix]:
-        if not self._matrices:
-            self._matrices = [OpenMaya.MMatrix(self.get(i)) for i in self._indices]
-        return self._matrices

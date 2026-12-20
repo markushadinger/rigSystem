@@ -4,6 +4,7 @@ from src.architecture import builder
 from src.components.control import FkControls
 from src.components.group import Group
 from src.components.matricesMult import MatricesMult
+from src.components.offset_systems.tPoseOffset import FkTPoseOffset
 from src.components.ribbon import Ribbon, TransformUvSampler
 from src.lib.naming import Name
 from src.lib.nodes import Node
@@ -20,6 +21,7 @@ class BipedSpine(builder.Builder):
             hip_indices: Sequence[str],
             spine_sampler: Sequence[Sampler],
             hip_sampler: Sequence[Sampler],
+            spine_t_pose_sampler: Sampler
     ):
         super().__init__(name)
 
@@ -51,6 +53,12 @@ class BipedSpine(builder.Builder):
         self.spine_fk.default_shape = self.spine_shape
         self.spine_fk.tip_has_shape = False
         self.spine_fk.in_parent_mtx.connect_deferred(self.in_parent)
+        self.spine_fk.offset_system = FkTPoseOffset(
+            controls=self.spine_fk.controls[:-1],
+            zeros=self.spine_fk.zeros[:-1],
+            sampler=spine_sampler,
+            world_sampler=spine_t_pose_sampler,
+        )
         self.add_module(self.spine_fk)
 
         self.hip_fk = FkControls(self.name(extra="hip"), hip_indices, hip_sampler)

@@ -58,13 +58,29 @@ SKELETON_MAPPING: dict[str, list[str]] = {
 
     # leg
     "leg_l": [f"leg_l_{i}_skn" for i in ["leg", "knee", "ankle", "ball", "toe"]],
+    "leg_l_bank_in": ["leg_l_bankIn_guide"],
+    "leg_l_bank_out": ["leg_l_bankOut_guide"],
+    "leg_l_tip": ["leg_l_tip_guide"],
+    "leg_l_heel": ["leg_l_heel_guide"],
+    "leg_l_ball_twist": ["leg_l_ballBank_guide"],
     "leg_r": [f"leg_r_{i}_skn" for i in ["leg", "knee", "ankle", "ball", "toe"]],
+    "leg_r_bank_in": ["leg_r_bankIn_guide"],
+    "leg_r_bank_out": ["leg_r_bankOut_guide"],
+    "leg_r_tip": ["leg_r_tip_guide"],
+    "leg_r_heel": ["leg_r_heel_guide"],
+    "leg_r_ball_twist": ["leg_r_ballBank_guide"],
+    "leg_l_upper": [f"leg_l_upper{i}_skn" for i in range(5)],
+    "leg_l_lower": [f"leg_l_lower{i}_skn" for i in range(5)],
+    "leg_r_upper": [f"leg_r_upper{i}_skn" for i in range(5)],
+    "leg_r_lower": [f"leg_r_lower{i}_skn" for i in range(5)],
 
 }
 
 finger_indices = ["thumb", "index", "middle", "ring", "pinky"]
 finger_metacarpal_indices = finger_indices[1:]
 
+SPINE_T_POSE_MTX = OpenMaya.MMatrix()
+NECK_T_POSE_MTX = OpenMaya.MMatrix()
 ARM_L_TPOSE_MTX = OpenMaya.MMatrix([
     1, 0, 0, 0,
     0, 0, -1, 0,
@@ -144,14 +160,15 @@ class Rig(Builder):
 
         # ---- spine
         spine_name = Name("spine", side="c")
-        spine_nodes = [Node(spine_name(index=i, suffix="skn")) for i in [0, 1, 2, "end"]]
+        spine_nodes = [Node(spine_name(index=i, suffix="skn")) for i in ["0", "1", "2", "end"]]
         hip_nodes = [Node(spine_name(index=i, suffix="skn")) for i in ["hip0", "hip1"]]
         spine = BipedSpine(
             name=Name("spine", side="c"),
             spine_indices=["0", "1", "2", "end"],
             hip_indices=["0", "1"],
             spine_sampler=[TransformSampler(n) for n in spine_nodes],
-            hip_sampler=[TransformSampler(n) for n in hip_nodes]
+            hip_sampler=[TransformSampler(n) for n in hip_nodes],
+            spine_t_pose_sampler=MatrixSampler(SPINE_T_POSE_MTX)
         )
         spine.parent_node = self.puppet_node
         spine.in_localize.connect_deferred(placer_inverse.out_mtx)
@@ -169,6 +186,7 @@ class Rig(Builder):
         neck_space_switch_data.targets.append(("spine", spine.out_control_end_mtx))
         neck_space_switch_data.targets.append(("root", root.out_world_mtx))
         neck_space_switch_data.targets.append(("placer", placer.out_world_mtx))
+        neck_space_switch_data.default = "root"
 
         skn_nodes = [Node(f"neck_c_{n}_skn") for n in ["0", "end"]]
         skn_twist_nodes = [Node(f"neck_c_twist{n}_skn") for n in range(4)]
@@ -176,7 +194,8 @@ class Rig(Builder):
             name=Name("neck", side="c"),
             sampler=[TransformSampler(n) for n in skn_nodes],
             twist_sampler=[TransformSampler(n) for n in skn_twist_nodes],
-            space_switch_data=neck_space_switch_data
+            space_switch_data=neck_space_switch_data,
+            tpose_sampler=MatrixSampler(NECK_T_POSE_MTX)
         )
         neck.parent_node = self.puppet_node
         neck.in_parent.connect_deferred(spine.out_control_end_mtx)
@@ -300,32 +319,58 @@ class Rig(Builder):
 
         for side in "lr":
             leg_nodes = [Node(n) for n in SKELETON_MAPPING[f"leg_{side}"]]
+            upper_leg_nodes = [Node(n) for n in SKELETON_MAPPING[f"leg_{side}_upper"]]
+            lower_leg_nodes = [Node(n) for n in SKELETON_MAPPING[f"leg_{side}_lower"]]
             leg_sampler = [TransformSampler(n) for n in leg_nodes]
+            upper_leg_sampler = [TransformSampler(n) for n in upper_leg_nodes]
+            lower_leg_sampler = [TransformSampler(n) for n in lower_leg_nodes]
+
+            leg_fk_spsw_data = SpaceSwitchData()
+            leg_fk_spsw_data.targets.append(("spine", spine.out_control_start_mtx))
+            leg_fk_spsw_data.targets.append(("root", root.out_world_mtx))
+            leg_fk_spsw_data.targets.append(("placer", placer.out_world_mtx))
+            leg_fk_spsw_data.default = "root"
+
+            leg_ik_spsw_data = SpaceSwitchData()
+            leg_ik_spsw_data.targets.append(("spine", spine.out_control_start_mtx))
+            leg_ik_spsw_data.targets.append(("root", root.out_world_mtx))
+            leg_ik_spsw_data.targets.append(("placer", placer.out_world_mtx))
+            leg_ik_spsw_data.default = "placer"
 
             leg = BipedLeg(
                 name=Name("leg", side=side),
                 sampler=leg_sampler,
-                t_pose_sampler=MatrixSampler(LEG_L_TPOSE_MTX if side == "l" else LEG_R_TPOSE_MTX)
+                upper_sampler=upper_leg_sampler,
+                lower_sampler=lower_leg_sampler,
+                bank_in_sampler=TransformSampler(Node(SKELETON_MAPPING[f"leg_{side}_bank_in"][0])),
+                bank_out_sampler=TransformSampler(Node(SKELETON_MAPPING[f"leg_{side}_bank_out"][0])),
+                ball_twist_sampler=TransformSampler(Node(SKELETON_MAPPING[f"leg_{side}_ball_twist"][0])),
+                heel_sampler=TransformSampler(Node(SKELETON_MAPPING[f"leg_{side}_heel"][0])),
+                tip_sampler=TransformSampler(Node(SKELETON_MAPPING[f"leg_{side}_tip"][0])),
+                t_pose_sampler=MatrixSampler(LEG_L_TPOSE_MTX if side == "l" else LEG_R_TPOSE_MTX),
+                fk_spsw_data=leg_fk_spsw_data,
+                ik_spsw_data=leg_ik_spsw_data,
             )
             leg.parent_node = self.puppet_node
+            leg.ik_handle.control.ballRollCompensate.set_deferred(11)
             leg.in_parent.connect_deferred(spine.out_control_start_mtx)
             leg.in_localize.connect_deferred(placer_inverse.out_mtx)
-            # leg.ball_roll_compensate.set_deferred(10)
-            # leg.pole_offset.distance = 50
-            # leg.fk_ik_attr.settings["dv"] = 1
-            # arm fk spsw
-            # leg.fk_spsw.target_mtxs.connect(spine.out_start, dst_index=0)
-            # leg.fk_spsw.target_mtxs.connect(root.out_normalized_mtx, dst_index=1)
-            # leg.fk_spsw.target_mtxs.connect(placer.out_normalized_mtx, dst_index=2)
-            # leg.fk_spsw_attr.settings["en"] = "hip:root:global"
-            # leg.fk_spsw_attr.settings["dv"] = 1
-            # # arm ik spsw
-            # leg.ik_spsw.target_mtxs.connect(spine.out_start, dst_index=0)
-            # leg.ik_spsw.target_mtxs.connect(root.out_normalized_mtx, dst_index=1)
-            # leg.ik_spsw.target_mtxs.connect(placer.out_normalized_mtx, dst_index=2)
-            # leg.ik_spsw_attr.settings["en"] = "hip:root:global"
-            # leg.ik_spsw_attr.settings["dv"] = 2
             self.add_module(leg)
+
+            leg_constraint = MatricesConstraint(Name("leg", side=side, extra="const"))
+            leg_constraint.input.connect_deferred(leg.out_mtxs)
+            leg_constraint.nodes = leg_nodes
+            self.add_module(leg_constraint)
+
+            leg_upper_constraint = MatricesConstraint(Name("legUpper", side=side, extra="const"))
+            leg_upper_constraint.input.connect_deferred(leg.out_upper_mtxs)
+            leg_upper_constraint.nodes = upper_leg_nodes
+            self.add_module(leg_upper_constraint)
+
+            leg_lower_constraint = MatricesConstraint(Name("legLower", side=side, extra="const"))
+            leg_lower_constraint.input.connect_deferred(leg.out_lower_mtxs)
+            leg_lower_constraint.nodes = lower_leg_nodes
+            self.add_module(leg_lower_constraint)
 
     def start_build(self, stages: list[str] | None = None):
         self.stages = stages or STAGES_BUILD_FULL
